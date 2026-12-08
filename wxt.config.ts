@@ -17,7 +17,7 @@ export default defineConfig({
   webExt: { disabled: true }, // load the build in Chrome yourself
   manifest: {
     name: "PDF Resume",
-    permissions: ["storage", "declarativeNetRequest", "webNavigation"],
+    permissions: ["storage", "unlimitedStorage", "declarativeNetRequest", "webNavigation"],
     host_permissions: ["<all_urls>"],
     icons: { 16: "icons/16.png", 32: "icons/32.png", 48: "icons/48.png", 128: "icons/128.png" },
     action: {

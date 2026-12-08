@@ -1,8 +1,9 @@
-/** Builds a small PDF with numbered pages. */
+/** Builds a small PDF with numbered pages and an outline: chapters on pages 1 and 5, a section on page 3. */
 export function makePdf(pages: number): Buffer {
   const objects: string[] = [];
   const pageId = (i: number) => 4 + i * 2;
-  objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  const outline = pageId(pages);
+  objects[1] = `<< /Type /Catalog /Pages 2 0 R /Outlines ${outline} 0 R >>`;
   objects[2] = `<< /Type /Pages /Count ${pages} /Kids [${Array.from({ length: pages }, (_, i) => `${pageId(i)} 0 R`).join(" ")}] >>`;
   objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
   for (let i = 0; i < pages; i++) {
@@ -10,6 +11,13 @@ export function makePdf(pages: number): Buffer {
     objects[pageId(i)] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents ${pageId(i) + 1} 0 R /Resources << /Font << /F1 3 0 R >> >> >>`;
     objects[pageId(i) + 1] = `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
   }
+
+  const item = (title: string, page: number, parent: number, rest: string) =>
+    `<< /Title (${title}) /Parent ${parent} 0 R /Dest [${pageId(page - 1)} 0 R /XYZ 0 792 null] ${rest} >>`;
+  objects[outline] = `<< /Type /Outlines /First ${outline + 1} 0 R /Last ${outline + 3} 0 R /Count 2 >>`;
+  objects[outline + 1] = item("Chapter 1", 1, outline, `/Next ${outline + 3} 0 R /First ${outline + 2} 0 R /Last ${outline + 2} 0 R /Count -1`);
+  objects[outline + 2] = item("Section 1.1", 3, outline + 1, "");
+  objects[outline + 3] = item("Chapter 2", 5, outline, `/Prev ${outline + 1} 0 R`);
 
   let out = "%PDF-1.4\n";
   const offsets: number[] = [];

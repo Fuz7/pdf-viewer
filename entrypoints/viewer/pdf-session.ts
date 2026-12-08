@@ -6,6 +6,7 @@ import { browser } from "wxt/browser";
 import type { BypassMessage } from "@/lib/messages";
 import { docKey, getDoc, saveDoc } from "@/lib/storage";
 import { getFileName } from "@/lib/viewer-url";
+import { Annotator, initialAnnotatorState, type AnnotatorState } from "./annotator";
 
 const asset = (path: string) => new URL(`/pdfjs/${path}`, location.href).href;
 
@@ -17,7 +18,14 @@ const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.
 const SAVE_DELAY_MS = 400;
 const RESTORE_SETTLE_MS = 600;
 
+export type OutlineItem = Awaited<ReturnType<pdfjsLib.PDFDocumentProxy["getOutline"]>>[number];
+
 export interface SessionState {
+  /** Identifies the PDF in storage. Null until it has loaded. */
+  docId: string | null;
+  /** The PDF's own table of contents. Null while loading. */
+  outline: OutlineItem[] | null;
+  annotator: AnnotatorState;
   title: string;
   page: number;
   /** 0 until the PDF has loaded. */
@@ -41,6 +49,7 @@ export class PdfSession {
   private abort = new AbortController();
 
   private eventBus = new EventBus();
+  readonly annotator: Annotator;
   private linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK });
   private viewer: PDFViewer;
   private loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
@@ -53,6 +62,9 @@ export class PdfSession {
 
   constructor(private readonly fileUrl: string, container: HTMLDivElement) {
     this.state = {
+      docId: null,
+      outline: null,
+      annotator: initialAnnotatorState,
       title: "Loading…",
       page: 1,
       pages: 0,
@@ -68,6 +80,7 @@ export class PdfSession {
       abortSignal: this.abort.signal, // supported, but missing from the types
     } as ConstructorParameters<typeof PDFViewer>[0]);
     this.linkService.setViewer(this.viewer);
+    this.annotator = new Annotator(this.viewer, container, this.eventBus, this.abort.signal, (annotator) => this.update({ annotator }));
 
     this.eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => this.update({ page: pageNumber }));
     this.eventBus.on("scalechanging", ({ scale, presetValue }: { scale: number; presetValue?: string }) =>
@@ -83,9 +96,9 @@ export class PdfSession {
     this.eventBus.on("pagesinit", () => void this.restore());
 
     const { signal } = this.abort;
-    window.addEventListener("pagehide", this.save, { signal });
+    window.addEventListener("pagehide", this.saveAll, { signal });
     window.addEventListener("resize", this.refit, { signal });
-    document.addEventListener("visibilitychange", () => { if (document.hidden) this.save(); }, { signal });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.saveAll(); }, { signal });
 
     void this.open();
   }
@@ -122,8 +135,8 @@ export class PdfSession {
     if (this.doc) this.viewer.currentScaleValue = value;
   }
 
-  /** Fits the page again after the window changes size. A fixed zoom stays as it is. */
-  private refit = () => {
+  /** Fits the page again after the window or sidebar changes size. A fixed zoom stays as it is. */
+  refit = () => {
     const value = this.viewer.currentScaleValue;
     if (value === "auto" || value === "page-fit" || value === "page-width") this.setScale(value);
   };
@@ -143,9 +156,15 @@ export class PdfSession {
     return target;
   }
 
+  openOutlineItem(item: OutlineItem) {
+    if (item.url) window.open(item.url, "_blank", "noopener");
+    else if (item.dest) void this.linkService.goToDestination(item.dest);
+  }
+
   async download() {
     if (!this.doc) return;
-    const data = await this.doc.getData();
+    this.annotator.finish();
+    const data = await (this.annotator.hasDrawings ? this.doc.saveDocument() : this.doc.getData());
     const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
     Object.assign(document.createElement("a"), { href: url, download: getFileName(this.fileUrl) }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -153,7 +172,7 @@ export class PdfSession {
 
   /** Like a link: "new-tab" opens in the background, next to this tab. */
   async openInChromeViewer(target: "same-tab" | "new-tab") {
-    this.save();
+    this.saveAll();
     const message: BypassMessage = { type: "bypass", url: this.fileUrl };
     await browser.runtime.sendMessage(message);
     const url = this.fileUrl + (this.lastLocation ? `#page=${this.lastLocation.pageNumber}` : "");
@@ -171,7 +190,7 @@ export class PdfSession {
   }
 
   destroy() {
-    this.save();
+    this.saveAll();
     clearTimeout(this.saveTimer);
     this.abort.abort();
     this.viewer.setDocument(null as never);
@@ -221,10 +240,16 @@ export class PdfSession {
 
     this.doc = doc;
     // The fingerprint identifies the file itself, so changed links still resume.
-    this.storageKey = docKey(doc.fingerprints[0] || this.fileUrl);
-    this.update({ title, pages: doc.numPages });
+    const docId = doc.fingerprints[0] || this.fileUrl;
+    this.storageKey = docKey(docId);
+    this.update({ title, docId, pages: doc.numPages });
     this.viewer.setDocument(doc);
     this.linkService.setDocument(doc, null);
+    this.annotator.load(doc).catch(console.error);
+    doc.getOutline().then(
+      (outline) => this.update({ outline: outline ?? [] }),
+      () => this.update({ outline: [] }),
+    );
   }
 
   // ---------- Saving and resuming ----------
@@ -239,6 +264,12 @@ export class PdfSession {
       rotation: this.viewer.pagesRotation,
       updated: Date.now(),
     });
+  };
+
+  private saveAll = () => {
+    this.save();
+    this.annotator.finish();
+    this.annotator.save();
   };
 
   private scheduleSave() {

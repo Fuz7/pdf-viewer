@@ -244,3 +244,243 @@ test("popup can see the current tab's URL without the tabs permission", async ({
     (await (globalThis as any).chrome.tabs.query({})).map((t: { url?: string }) => t.url));
   expect(urls).toContain(`${origin}/no-extension`);
 });
+
+/** Drags across page 1, by offsets from its top left corner. */
+async function drag(page: Page, from: [number, number], to: [number, number]) {
+  const box = (await page.locator('.page[data-page-number="1"]').boundingBox())!;
+  await page.mouse.move(box.x + from[0], box.y + from[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + to[0], box.y + to[1], { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(100);
+}
+
+test("text on the page can be selected", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  const text = page.locator('.page[data-page-number="1"] .textLayer span').first();
+  await expect(text).toHaveText("Page 1");
+  await page.waitForTimeout(800); // let the layout settle
+  const box = (await text.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 40, box.y + box.height / 2, { steps: 40 });
+  await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).toBe("Page 1");
+});
+
+test("chapters tab opens chapters and remembers the sidebar", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await expect(page.locator("#sidebar")).toHaveCount(0);
+  await page.locator("#menu").click();
+  const chapters = page.locator(".chapters .name");
+  await expect(chapters).toHaveText(["Chapter 1", "Chapter 2"]);
+  await chapters.last().click();
+  await expect(page.locator("#pageNumber")).toHaveValue("5");
+  await page.getByRole("button", { name: "Expand" }).click();
+  await page.getByRole("button", { name: "Section 1.1" }).click();
+  await expect(page.locator("#pageNumber")).toHaveValue("3");
+
+  await page.reload();
+  await expect(page.locator("#sidebar")).toBeVisible();
+  await page.locator("#menu").click();
+  await expect(page.locator("#sidebar")).toHaveCount(0);
+});
+
+test("bookmarks can be added, renamed, opened and removed", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#menu").click();
+  await page.getByRole("tab", { name: "Bookmarks" }).click();
+  await readTo(page, 8);
+  await page.getByRole("button", { name: "Bookmark page 8" }).click();
+  await readTo(page, 2);
+  await page.getByRole("button", { name: "Bookmark page 2" }).click();
+  const names = page.locator(".bookmarks .name");
+  await expect(names).toHaveText(["Page 2", "Page 8"]);
+
+  await names.last().hover();
+  await page.getByRole("button", { name: "Rename Page 8" }).click();
+  await page.getByRole("textbox", { name: "Bookmark name" }).fill("Good part");
+  await page.keyboard.press("Enter");
+  await page.reload();
+  await expect(names).toHaveText(["Page 2", "Good part"]);
+
+  await names.last().click();
+  await expect(page.locator("#pageNumber")).toHaveValue("8");
+  await page.getByRole("button", { name: "Remove bookmark" }).click();
+  await expect(names).toHaveText(["Page 2"]);
+});
+
+test("drawings: undo, erase, restore and download", async ({ context, extensionUrl }, info) => {
+  const errors: string[] = [];
+  context.on("weberror", (e) => errors.push(String(e.error())));
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#drawTool").click();
+  await expect(page.getByRole("button", { name: "Pen" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Color #ea4335" }).click();
+
+  const count = () => page.locator(".inkEditor").count();
+  await drag(page, [100, 250], [300, 250]);
+  await drag(page, [200, 200], [200, 300]); // crosses the first one
+  await expect.poll(count).toBe(2);
+  await page.locator("#undo").click();
+  await expect.poll(count).toBe(1);
+  await page.locator("#redo").click();
+  await expect.poll(count).toBe(2);
+
+  await page.getByRole("button", { name: "Eraser" }).click();
+  const box = (await page.locator('.page[data-page-number="1"]').boundingBox())!;
+  await page.mouse.move(box.x + 120, box.y + 230);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 120, box.y + 270, { steps: 8 }); // only touches the horizontal one
+  await expect(page.locator("svg.erasing")).toHaveCount(1);
+  expect(await count()).toBe(2); // marked, not erased yet
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-erase.png` });
+  await page.mouse.up();
+  await expect.poll(count).toBe(1);
+  await page.locator("#undo").click();
+  await expect.poll(count).toBe(2);
+
+  await page.getByRole("button", { name: "Highlighter" }).click();
+  await page.locator(".wheel").hover();
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-colors.png` });
+  await drag(page, [100, 400], [300, 400]);
+  await expect.poll(count).toBe(3);
+  await page.waitForTimeout(600);
+
+  const stored = () => page.evaluate(async () => {
+    const all = await (globalThis as any).chrome.storage.local.get(null);
+    return JSON.stringify(Object.entries(all).filter(([k]) => k.startsWith("drawings:")).flatMap(([, v]) => v as any[])
+      .map((d) => ({ rect: d.rect.map(Math.round), color: d.color, opacity: d.opacity, thickness: d.thickness, value: d.value, size: d.fontSize })));
+  });
+  const before = await stored();
+  expect(JSON.parse(before)).toHaveLength(3);
+  expect(JSON.parse(before)[0]).toMatchObject({ color: [234, 67, 53], opacity: 1, thickness: 3 });
+
+  await page.reload();
+  await expect.poll(count).toBe(3);
+  await expect(page.locator("#undo")).toBeDisabled(); // restored strokes aren't new edits
+  await page.locator("#drawTool").click();
+  await page.waitForTimeout(800);
+  expect(await stored()).toBe(before);
+
+  const download = page.waitForEvent("download");
+  await page.locator("#download").click();
+  const path = info.outputPath("annotated.pdf");
+  await (await download).saveAs(path);
+  const copy = await openPdf(context, pathToFileURL(path).href);
+  expect(copy.url()).toContain(extensionUrl);
+  await copy.waitForTimeout(1000);
+  await expect(copy.locator(".annotationLayer .inkAnnotation")).toHaveCount(3);
+  await expect(copy.locator(".inkEditor")).toHaveCount(0); // in the file, not added a second time
+  expect(errors).toEqual([]);
+});
+
+test("text boxes are typed, styled and stay in place after reopening", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#textTool").click();
+  await page.getByRole("combobox", { name: "Text size" }).selectOption("24");
+  const box = (await page.locator('.page[data-page-number="1"]').boundingBox())!;
+  await page.mouse.click(box.x + 200, box.y + 300);
+  await page.keyboard.type("no jumping pages"); // n, j and p are also shortcuts
+  await expect(page.locator("#pageNumber")).toHaveValue("1");
+  await page.locator("#textTool").click(); // back to reading
+  const note = page.locator(".freeTextEditor");
+  await expect(note).toContainText("no jumping pages");
+  await page.waitForTimeout(600);
+  const position = async () => { // within the page, so scrolling doesn't matter
+    const [a, b] = [(await note.boundingBox())!, (await page.locator('.page[data-page-number="1"]').boundingBox())!];
+    return { x: a.x - b.x, y: a.y - b.y };
+  };
+  const placed = await position();
+
+  for (let i = 0; i < 2; i++) {
+    await page.reload();
+    await expect(note).toContainText("no jumping pages");
+    await page.locator("#textTool").click();
+    await page.locator("#textTool").click();
+    await page.waitForTimeout(800);
+    const now = await position();
+    expect(Math.abs(now.x - placed.x)).toBeLessThan(1.5);
+    expect(Math.abs(now.y - placed.y)).toBeLessThan(1.5);
+  }
+});
+
+test("drawings on pages that aren't shown are kept", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#drawTool").click();
+  await drag(page, [100, 250], [300, 250]);
+  await readTo(page, 9);
+  await page.reload();
+  await expect(page.locator("#pageNumber")).toHaveValue("9");
+  const onPage9 = (await page.locator('.page[data-page-number="9"]').boundingBox())!;
+  await page.locator("#drawTool").click();
+  await page.mouse.move(onPage9.x + 100, Math.max(onPage9.y, 60) + 200);
+  await page.mouse.down();
+  await page.mouse.move(onPage9.x + 300, Math.max(onPage9.y, 60) + 220, { steps: 5 });
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+
+  await page.reload();
+  await expect(page.locator('.page[data-page-number="9"] .inkEditor')).toHaveCount(1);
+  await readTo(page, 1);
+  await expect(page.locator('.page[data-page-number="1"] .inkEditor')).toHaveCount(1);
+});
+
+test("forgetting a PDF asks before deleting its bookmarks and drawings", async ({ context, extensionUrl }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.waitForTimeout(1200);
+  await page.locator("#menu").click();
+  await page.getByRole("tab", { name: "Bookmarks" }).click();
+  await page.getByRole("button", { name: "Bookmark page 1" }).click();
+  await page.close();
+
+  const popup = await context.newPage();
+  await popup.goto(`${extensionUrl}popup.html`);
+  popup.once("dialog", (d) => d.dismiss());
+  await popup.locator(".remove").click();
+  await expect(popup.locator("li")).toHaveCount(1);
+  popup.once("dialog", (d) => d.accept());
+  await popup.locator(".remove").click();
+  await expect(popup.locator("#empty")).toBeVisible();
+  const keys = await popup.evaluate(async () => Object.keys(await (globalThis as any).chrome.storage.local.get(null)));
+  expect(keys.filter((k) => /^(doc|bookmarks|drawings):/.test(k))).toEqual([]);
+});
+
+test("history and used colors show what was drawn and typed", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#menu").click();
+  await page.locator("#drawTool").click();
+  await page.getByLabel("Choose any color").evaluate((el: HTMLInputElement) => {
+    el.value = "#123456";
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  const used = page.getByRole("group", { name: "Colors in this PDF" }).getByRole("button", { name: "Color #123456" });
+  await page.waitForTimeout(600);
+  await expect(used).toHaveCount(0); // picked, but not drawn with yet
+  await drag(page, [100, 250], [300, 280]);
+  await expect(used).toBeVisible();
+  await page.locator("#textTool").click();
+  await page.waitForTimeout(400); // switching tools takes a moment
+  const box = (await page.locator('.page[data-page-number="1"]').boundingBox())!;
+  await page.mouse.click(box.x + 100, box.y + 350);
+  await page.waitForTimeout(200); // pdf.js moves focus briefly when a text box appears
+  await page.keyboard.type("my note");
+  await page.locator("#textTool").click();
+  await readTo(page, 9);
+  await page.reload();
+
+  await page.getByRole("tab", { name: "Text history" }).click();
+  await expect(page.locator(".history .name")).toContainText("my note");
+  await page.locator(".history .name").click();
+  await expect(page.locator("#pageNumber")).toHaveValue("1");
+  await page.getByRole("tab", { name: "Draw history" }).click();
+  await expect(page.locator(".history .name")).toContainText("Pen");
+  await page.locator("#drawTool").click();
+  await expect(used).toBeVisible();
+
+  await page.locator(".history .row").hover();
+  await page.getByRole("button", { name: "Delete Pen" }).click();
+  await expect(page.locator(".history .row")).toHaveCount(0);
+  await page.locator("#undo").click();
+  await expect(page.locator(".history .row")).toHaveCount(1);
+});

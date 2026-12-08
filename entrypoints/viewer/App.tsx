@@ -1,15 +1,33 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getFileUrl } from "@/lib/viewer-url";
 import { PdfSession } from "./pdf-session";
 import { ResumeToast } from "./ResumeToast";
+import { isSidebarTab, Sidebar, type SidebarTab } from "./Sidebar";
 import { Toolbar } from "./Toolbar";
+import { ToolsPanel } from "./ToolsPanel";
 import { useShortcuts } from "./useShortcuts";
 
 const fileUrl = getFileUrl(location.href);
 
+interface SidebarState {
+  open: boolean;
+  tab: SidebarTab;
+}
+
+// localStorage, unlike the extension's storage, can be read before the first render.
+function loadSidebar(): SidebarState {
+  try {
+    const { open, tab } = JSON.parse(localStorage.getItem("sidebar") ?? "{}");
+    return { open: open === true, tab: isSidebarTab(tab) ? tab : "chapters" };
+  } catch {
+    return { open: false, tab: "chapters" };
+  }
+}
+
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const [session, setSession] = useState<PdfSession | null>(null);
+  const [sidebar, setSidebar] = useState(loadSidebar);
 
   useEffect(() => {
     if (!fileUrl) return;
@@ -18,9 +36,12 @@ export function App() {
     return () => next.destroy();
   }, []);
 
+  useEffect(() => localStorage.setItem("sidebar", JSON.stringify(sidebar)), [sidebar]);
+  useLayoutEffect(() => session?.refit(), [session, sidebar.open]);
+
   return (
     <>
-      {session && <SessionUi session={session} />}
+      {session && <SessionUi session={session} sidebar={sidebar} onSidebarChange={setSidebar} />}
       {!fileUrl && (
         <div id="error">
           <h2>No PDF to show</h2>
@@ -28,14 +49,20 @@ export function App() {
         </div>
       )}
       {/* pdf.js fills and manages this part itself. */}
-      <div id="viewerContainer" ref={container}>
+      <div id="viewerContainer" ref={container} className={fileUrl && sidebar.open ? "beside-sidebar" : undefined}>
         <div id="viewer" className="pdfViewer" />
       </div>
     </>
   );
 }
 
-function SessionUi({ session }: { session: PdfSession }) {
+interface SessionUiProps {
+  session: PdfSession;
+  sidebar: SidebarState;
+  onSidebarChange: (sidebar: SidebarState) => void;
+}
+
+function SessionUi({ session, sidebar, onSidebarChange }: SessionUiProps) {
   const state = useSyncExternalStore(session.subscribe, session.getState);
   useShortcuts(session);
 
@@ -43,9 +70,23 @@ function SessionUi({ session }: { session: PdfSession }) {
     if (state.pages) document.title = state.title;
   }, [state.title, state.pages]);
 
+  // The tools panel takes space from the page.
+  const toolsOpen = state.annotator.tool !== null;
+  useLayoutEffect(() => session.refit(), [session, toolsOpen]);
+
   return (
     <>
-      <Toolbar session={session} state={state} fileUrl={fileUrl!} />
+      <Toolbar
+        session={session}
+        state={state}
+        fileUrl={fileUrl!}
+        sidebarOpen={sidebar.open}
+        onToggleSidebar={() => onSidebarChange({ ...sidebar, open: !sidebar.open })}
+      />
+      {sidebar.open && (
+        <Sidebar session={session} state={state} tab={sidebar.tab} onTabChange={(tab) => onSidebarChange({ open: true, tab })} />
+      )}
+      <ToolsPanel annotator={session.annotator} state={state.annotator} />
       {state.resumedPage !== null && (
         <ResumeToast page={state.resumedPage} pages={state.pages} onRestart={() => session.goToPage(1)} />
       )}

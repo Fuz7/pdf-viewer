@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Maximize, Minus, MoveHorizontal, Plus, RotateCcw } from "lucide-react";
+import { Download, ExternalLink, Maximize, Menu, Minus, MoveHorizontal, Plus, Redo2, RotateCcw, Signature, Type, Undo2 } from "lucide-react";
 import { NumberBox } from "./NumberBox";
 import type { PdfSession, SessionState } from "./pdf-session";
 
@@ -6,16 +6,25 @@ interface Props {
   session: PdfSession;
   state: SessionState;
   fileUrl: string;
+  sidebarOpen: boolean;
+  onToggleSidebar: () => void;
 }
 
-export function Toolbar({ session, state, fileUrl }: Props) {
+export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar }: Props) {
   const { page, pages, scale, scaleValue, title } = state;
   const isFitPage = scaleValue === "page-fit";
   const fitLabel = isFitPage ? "Fit to width" : "Fit to page";
 
+  const { annotator } = session;
+  const { tool, canUndo, canRedo } = state.annotator;
+  const isDrawing = tool !== null && tool !== "text";
+
   return (
     <header id="toolbar">
-      <div id="title" className="title" title={fileUrl}>{title}</div>
+      <div className="group start">
+        <button id="menu" className="round" title="Sidebar" aria-label="Sidebar" aria-expanded={sidebarOpen} onClick={onToggleSidebar}><Menu size={18} /></button>
+        <div id="title" className="title" title={fileUrl}>{title}</div>
+      </div>
 
       <div className="group">
         <NumberBox
@@ -26,7 +35,7 @@ export function Toolbar({ session, state, fileUrl }: Props) {
         />
         <span id="pageCount">/ {pages || "–"}</span>
         <span className="sep" />
-        <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}><Minus size={18} /></button>
+        <button id="zoomOut" className="round" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}><Minus size={18} /></button>
         <NumberBox
           id="zoomLevel"
           label="Zoom level"
@@ -34,16 +43,22 @@ export function Toolbar({ session, state, fileUrl }: Props) {
           suffix="%"
           onCommit={session.zoomToPercent}
         />
-        <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}><Plus size={18} /></button>
+        <button id="zoomIn" className="round" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}><Plus size={18} /></button>
         <span className="sep" />
-        <button id="fit" title={fitLabel} aria-label={fitLabel} onClick={() => session.setScale(isFitPage ? "page-width" : "page-fit")}>
+        <button id="fit" className="round" title={fitLabel} aria-label={fitLabel} onClick={() => session.setScale(isFitPage ? "page-width" : "page-fit")}>
           {isFitPage ? <MoveHorizontal size={18} /> : <Maximize size={18} />}
         </button>
-        <button id="rotate" title="Rotate counterclockwise (Ctrl [)" aria-label="Rotate counterclockwise" onClick={() => session.rotate(-90)}><RotateCcw size={18} /></button>
+        <button id="rotate" className="round" title="Rotate counterclockwise (Ctrl [)" aria-label="Rotate counterclockwise" onClick={() => session.rotate(-90)}><RotateCcw size={18} /></button>
+        <span className="sep" />
+        <button id="textTool" className="round" title="Add text" aria-label="Add text" aria-pressed={tool === "text"} disabled={!pages} onClick={() => annotator.setTool(tool === "text" ? null : "text")}><Type size={18} /></button>
+        <button id="drawTool" className="round" title="Draw" aria-label="Draw" aria-pressed={isDrawing} disabled={!pages} onClick={() => annotator.setTool(isDrawing ? null : "pen")}><Signature size={18} /></button>
+        <span className="sep" />
+        <button id="undo" className="round" title="Undo" aria-label="Undo" disabled={!canUndo} onClick={annotator.undo}><Undo2 size={18} /></button>
+        <button id="redo" className="round" title="Redo" aria-label="Redo" disabled={!canRedo} onClick={annotator.redo}><Redo2 size={18} /></button>
       </div>
 
       <div className="group end">
-        <button id="download" title="Download" aria-label="Download" onClick={() => session.download()}><Download size={18} /></button>
+        <button id="download" className="round" title="Download" aria-label="Download" onClick={() => session.download()}><Download size={18} /></button>
         <button
           id="native"
           title="Open in Chrome's built-in viewer (for printing, forms, etc.)"

@@ -13,7 +13,31 @@ export interface SavedDoc {
   updated: number;
 }
 
+/** A page the reader marked. */
+export interface Bookmark {
+  page: number;
+  name: string;
+}
+
+/** A text box or stroke, in the form pdf.js reads and writes. */
+export interface SavedDrawing {
+  annotationType: number;
+  pageIndex: number;
+  id?: string | null;
+  rect: [left: number, bottom: number, right: number, top: number];
+  color: ArrayLike<number>;
+  opacity?: number;
+  /** The text of a text box. */
+  value?: string;
+  createdAt?: number;
+  thickness?: number;
+  paths?: { lines: ArrayLike<number | null>[]; points: ArrayLike<number | null>[] };
+  [key: string]: unknown;
+}
+
 const DOC_PREFIX = "doc:";
+const BOOKMARKS_PREFIX = "bookmarks:";
+const DRAWINGS_PREFIX = "drawings:";
 
 export const docKey = (id: string) => DOC_PREFIX + id;
 
@@ -26,9 +50,34 @@ export function saveDoc(key: string, doc: SavedDoc) {
   return browser.storage.local.set({ [key]: doc });
 }
 
-export function forgetDoc(key: string) {
-  return browser.storage.local.remove(key);
+/** Where a PDF's bookmarks and drawings are kept, if it has any. */
+export async function getNoteKeys(key: string): Promise<string[]> {
+  const id = key.slice(DOC_PREFIX.length);
+  const all = await browser.storage.local.get(null);
+  return Object.keys(all).filter((k) => k === BOOKMARKS_PREFIX + id || k.startsWith(`${DRAWINGS_PREFIX}${id}:`));
 }
+
+/** Removes a PDF's saved place, bookmarks and drawings. */
+export async function forgetDoc(key: string) {
+  await browser.storage.local.remove([key, ...(await getNoteKeys(key))]);
+}
+
+async function getList<T>(key: string): Promise<T[]> {
+  const items = await browser.storage.local.get<Record<string, T[] | undefined>>(key);
+  return items[key] ?? [];
+}
+
+/** Saves a list, or removes the entry once it's empty. */
+function setList<T>(key: string, list: T[]) {
+  return list.length ? browser.storage.local.set({ [key]: list }) : browser.storage.local.remove(key);
+}
+
+export const loadBookmarks = (id: string) => getList<Bookmark>(BOOKMARKS_PREFIX + id);
+export const saveBookmarks = (id: string, list: Bookmark[]) => setList(BOOKMARKS_PREFIX + id, list);
+
+export const drawingsKey = (id: string, length: number) => `${DRAWINGS_PREFIX}${id}:${length}`;
+export const loadDrawings = (key: string) => getList<SavedDrawing>(key);
+export const saveDrawings = (key: string, list: SavedDrawing[]) => setList(key, list);
 
 /** All saved PDFs, most recently read first. */
 export async function listDocs(): Promise<[key: string, doc: SavedDoc][]> {

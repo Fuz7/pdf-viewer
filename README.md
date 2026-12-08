@@ -17,12 +17,24 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 - PDFs are matched by their file fingerprint, not their URL. Links with expiring tokens and renamed downloads still resume.
 - A `#page=N` in the link takes priority over the saved page.
 
+## Sidebar
+
+Open it with the menu button at the top left.
+
+- **Chapters** shows the PDF's own table of contents, if it has one.
+- **Bookmarks** keeps the pages you mark. You can rename them.
+- **Text history** and **Draw history** list what you added to this PDF, newest first. Click an entry to go to it.
+
+The text and draw buttons in the toolbar open a second sidebar on the right with sizes, colors, the colors already used in this PDF, a color picker and an eyedropper. Draw has a pen, highlighter and eraser, and each stroke can be undone on its own. The eraser marks strokes red and erases them when you let go.
+
+Bookmarks and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** saves a copy with your drawings in it.
+
 ## Toolbar and popup
 
 - **Chrome viewer** opens the PDF in Chrome's own viewer (for printing, filling forms, etc.). Middle-click or Ctrl+click opens it in a new tab instead.
 - **Download** saves the PDF.
 - **Rotate** turns all pages counterclockwise, and **Fit** switches between fitting the whole page and the page width.
-- The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it.
+- The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it, along with its bookmarks and drawings.
 - The **On** switch turns the redirect off without uninstalling.
 - If a PDF's URL doesn't end in `.pdf`, open the popup and click **Open this tab's PDF in PDF Resume**.
 
@@ -45,7 +57,7 @@ Built with [WXT](https://wxt.dev), React, TypeScript and [pdf.js](https://mozill
 | `npm run zip` | Packages the build for the Chrome Web Store |
 
 - `entrypoints/background.ts` redirects PDF links to the viewer.
-- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; the React components are the UI around it.
+- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; the React components are the UI around it.
 - `entrypoints/popup/` is the toolbar popup.
 - `lib/` holds shared code, including the saved data format.
 

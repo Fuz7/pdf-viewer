@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { browser } from "wxt/browser";
-import { forgetDoc, isEnabled, listDocs, setEnabled, type SavedDoc } from "@/lib/storage";
+import { forgetDoc, getNoteKeys, isEnabled, listDocs, setEnabled, type SavedDoc } from "@/lib/storage";
 import { viewerUrlFor } from "@/lib/viewer-url";
 
 function ago(ts: number) {
@@ -43,6 +43,8 @@ export function App() {
   }
 
   async function forget(key: string) {
+    const hasNotes = (await getNoteKeys(key)).length > 0;
+    if (hasNotes && !confirm("This also deletes your bookmarks and drawings for this PDF. Continue?")) return;
     await forgetDoc(key);
     setDocs(await listDocs());
   }
