@@ -55,7 +55,9 @@ button, select, input {
 }
 
 button { cursor: pointer; min-width: 30px; }
-#prev, #next, #zoomIn, #zoomOut { font-size: 18px; line-height: 1; }
+button:disabled { opacity: .4; cursor: default; }
+#toolbar button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+#prev, #next, #zoomIn, #zoomOut, #download { padding: 0 5px; }
 button:hover, select:hover { background: rgb(255 255 255 / .08); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 select { background: rgb(255 255 255 / .06); }
@@ -117,6 +119,6 @@ select option { background: var(--bar); }
 #error code { word-break: break-all; color: var(--bar-fg); }
 
 @media (max-width: 720px) {
-  #download, #native, .sep { display: none; }
+  #native .label { display: none; }
 }
 #error .link { color: var(--accent); padding: 0; font-weight: 600; }

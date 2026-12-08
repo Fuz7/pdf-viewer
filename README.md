@@ -19,7 +19,7 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 
 ## Toolbar and popup
 
-- **Chrome viewer** opens the PDF in Chrome's own viewer (for printing, filling forms, etc.).
+- **Chrome viewer** opens the PDF in Chrome's own viewer (for printing, filling forms, etc.). Middle-click or Ctrl+click opens it in a new tab instead.
 - **Download** saves the PDF.
 - The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it.
 - The **On** switch turns the redirect off without uninstalling.

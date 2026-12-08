@@ -46,6 +46,13 @@ async function openPdf(context: BrowserContext, url: string): Promise<Page> {
   return page;
 }
 
+/** Checks that a tab lands on a URL and isn't redirected away again. */
+async function expectStaysOn(page: Page, url: string) {
+  await page.waitForURL(url, { waitUntil: "commit" });
+  await page.waitForTimeout(800);
+  expect(page.url()).toBe(url);
+}
+
 async function readTo(page: Page, number: number) {
   await page.waitForTimeout(800); // saving starts once the opening jump settles
   await page.locator("#pageNumber").fill(String(number));
@@ -91,9 +98,18 @@ test("local files open, resume, and can go to Chrome's viewer", async ({ context
   await expect(second.locator("#pageNumber")).toHaveValue("4");
   await second.waitForTimeout(800);
   await second.locator("#native").click();
-  await second.waitForURL(`${url}#page=4`, { waitUntil: "commit" });
-  await second.waitForTimeout(1000);
-  expect(second.url()).toBe(`${url}#page=4`);
+  await expectStaysOn(second, `${url}#page=4`);
+});
+
+test("middle-click opens a local file in a new tab", async ({ context, extensionUrl: _ }, info) => {
+  const path = info.outputPath("local.pdf");
+  writeFileSync(path, pdf);
+  const url = pathToFileURL(path).href;
+
+  const page = await openPdf(context, url);
+  const opened = context.waitForEvent("page");
+  await page.locator("#native").click({ button: "middle" });
+  await expectStaysOn(await opened, `${url}#page=1`);
 });
 
 test("toolbar, shortcuts and download", async ({ context, extensionUrl: _ }) => {
@@ -119,13 +135,29 @@ test("toolbar, shortcuts and download", async ({ context, extensionUrl: _ }) => 
   expect((await download).suggestedFilename()).toBe("book.pdf");
 });
 
-test("Chrome viewer button gets past the redirect", async ({ context, extensionUrl: _ }) => {
+test("clicking Chrome viewer replaces the current tab", async ({ context, extensionUrl: _ }) => {
   const page = await openPdf(context, `${origin}/book.pdf`);
+  const tabs = context.pages().length;
   await page.locator("#native").click();
-  await page.waitForURL(`${origin}/book.pdf#page=1`, { waitUntil: "commit" });
-  await page.waitForTimeout(500);
-  expect(page.url()).toBe(`${origin}/book.pdf#page=1`);
+  await expectStaysOn(page, `${origin}/book.pdf#page=1`);
+  expect(context.pages()).toHaveLength(tabs);
 });
+
+for (const [name, options] of [
+  ["middle-click", { button: "middle" }],
+  ["Ctrl+click", { modifiers: ["ControlOrMeta"] }],
+] as const) {
+  test(`${name} on Chrome viewer opens a background tab`, async ({ context, extensionUrl }) => {
+    const page = await openPdf(context, `${origin}/book.pdf`);
+    const opened = context.waitForEvent("page");
+    await page.locator("#native").click({ ...options, modifiers: "modifiers" in options ? [...options.modifiers] : [] });
+    await expectStaysOn(await opened, `${origin}/book.pdf#page=1`);
+
+    expect(page.url()).toContain(extensionUrl);
+    const stillActive = await page.evaluate(async () => (await (globalThis as any).chrome.tabs.getCurrent()).active);
+    expect(stillActive).toBe(true);
+  });
+}
 
 test("popup lists PDFs, forgets them, and turns the redirect off", async ({ context, extensionUrl }) => {
   const pdfPage = await openPdf(context, `${origin}/book.pdf`);

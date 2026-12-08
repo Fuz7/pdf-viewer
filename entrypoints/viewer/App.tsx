@@ -60,7 +60,7 @@ function SessionUi({ session }: { session: PdfSession }) {
               “Allow access to file URLs”.
             </p>
           )}
-          <p><button className="link" onClick={() => session.openInChromeViewer()}>Open in Chrome's viewer instead</button></p>
+          <p><button className="link" onClick={() => session.openInChromeViewer("same-tab")}>Open in Chrome's viewer instead</button></p>
         </div>
       )}
     </>

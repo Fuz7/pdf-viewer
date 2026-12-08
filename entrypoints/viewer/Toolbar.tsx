@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight, Download, ExternalLink, Minus, Plus } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { PdfSession, SessionState } from "./pdf-session";
 
@@ -26,24 +27,34 @@ export function Toolbar({ session, state, fileUrl }: Props) {
   return (
     <header id="toolbar">
       <div className="group">
-        <button id="prev" title="Previous page (P)" aria-label="Previous page" disabled={page <= 1} onClick={session.previousPage}>‹</button>
+        <button id="prev" title="Previous page (P)" aria-label="Previous page" disabled={page <= 1} onClick={session.previousPage}><ChevronLeft size={18} /></button>
         <PageInput session={session} page={page} pages={pages} />
         <span id="pageCount">/ {pages || "–"}</span>
-        <button id="next" title="Next page (N)" aria-label="Next page" disabled={page >= pages} onClick={session.nextPage}>›</button>
+        <button id="next" title="Next page (N)" aria-label="Next page" disabled={page >= pages} onClick={session.nextPage}><ChevronRight size={18} /></button>
       </div>
 
       <div id="title" className="title" title={fileUrl}>{title}</div>
 
       <div className="group">
-        <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}>−</button>
+        <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}><Minus size={18} /></button>
         <select id="scaleSelect" aria-label="Zoom" value={isPreset ? scaleValue : "custom"} onChange={(e) => session.setScale(e.target.value)}>
           {ZOOM_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           {!isPreset && <option value="custom" hidden>{Math.round(scale * 100)}%</option>}
         </select>
-        <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}>+</button>
+        <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}><Plus size={18} /></button>
         <span className="sep" />
-        <button id="download" title="Download" onClick={() => session.download()}>Download</button>
-        <button id="native" title="Open in Chrome's built-in viewer (for printing, forms, etc.)" onClick={() => session.openInChromeViewer()}>Chrome viewer</button>
+        <button id="download" title="Download" aria-label="Download" onClick={() => session.download()}><Download size={18} /></button>
+        <button
+          id="native"
+          title="Open in Chrome's built-in viewer (for printing, forms, etc.)"
+          aria-label="Chrome viewer"
+          onClick={(e) => session.openInChromeViewer(e.ctrlKey || e.metaKey ? "new-tab" : "same-tab")}
+          onMouseDown={(e) => { if (e.button === 1) e.preventDefault(); }} // no autoscroll on middle-click
+          onAuxClick={(e) => { if (e.button === 1) void session.openInChromeViewer("new-tab"); }}
+        >
+          <ExternalLink size={16} />
+          <span className="label">Chrome viewer</span>
+        </button>
       </div>
     </header>
   );

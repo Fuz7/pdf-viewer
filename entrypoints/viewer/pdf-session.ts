@@ -122,11 +122,23 @@ export class PdfSession {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
-  async openInChromeViewer() {
+  /** Like a link: "new-tab" opens in the background, next to this tab. */
+  async openInChromeViewer(target: "same-tab" | "new-tab") {
     this.save();
     const message: BypassMessage = { type: "bypass", url: this.fileUrl };
     await browser.runtime.sendMessage(message);
-    location.href = this.fileUrl + (this.lastLocation ? `#page=${this.lastLocation.pageNumber}` : "");
+    const url = this.fileUrl + (this.lastLocation ? `#page=${this.lastLocation.pageNumber}` : "");
+    if (target === "same-tab") {
+      location.href = url;
+      return;
+    }
+    const current = await browser.tabs.getCurrent();
+    await browser.tabs.create({
+      url,
+      active: false,
+      index: current && current.index + 1,
+      openerTabId: current?.id,
+    });
   }
 
   destroy() {
