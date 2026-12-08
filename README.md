@@ -4,9 +4,9 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 
 ## Install
 
-1. Unzip this folder somewhere permanent. Chrome loads the extension from this folder, so don't delete it.
+1. Run `npm install`, then `npm run build`.
 2. Go to `chrome://extensions` and turn on **Developer mode** (top right).
-3. Click **Load unpacked** and pick the `pdf-resume` folder.
+3. Click **Load unpacked** and pick `.output/chrome-mv3`.
 4. For PDFs on your computer (`file://`), open **Details** on PDF Resume and turn on **Allow access to file URLs**.
 
 ## How it works
@@ -30,3 +30,26 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 `N`/`J` next page · `P`/`K` previous page · `Home`/`End` first/last page · `Ctrl +`/`Ctrl -`/`Ctrl 0` zoom · Ctrl+scroll to zoom
 
 Saved positions stay in `chrome.storage.local` on your machine.
+
+## Development
+
+Built with [WXT](https://wxt.dev), React, TypeScript and [pdf.js](https://mozilla.github.io/pdf.js/).
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Builds to `chrome-mv3-dev` and reloads the extension as you edit |
+| `npm run build` | Production build in `chrome-mv3` |
+| `npm run typecheck` | Checks types |
+| `npm test` | Builds, then tests the extension in Chromium (run `npx playwright install chromium` once first) |
+| `npm run zip` | Packages the build for the Chrome Web Store |
+
+- `entrypoints/background.ts` redirects PDF links to the viewer.
+- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; the React components are the UI around it.
+- `entrypoints/popup/` is the toolbar popup.
+- `lib/` holds shared code, including the saved data format.
+
+Builds go to `.output/`. To build somewhere else, such as a Windows folder when working in WSL, set it in `.env.local`:
+
+```
+OUT_DIR=/mnt/c/Users/you/pdf-resume-build
+```

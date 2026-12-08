@@ -1,0 +1,227 @@
+// Owns pdf.js for one open PDF: loading it, tracking and saving the position,
+// and resuming. React reads its state through subscribe/getState.
+import * as pdfjsLib from "pdfjs-dist"; // must come first: pdf_viewer reads globalThis.pdfjsLib
+import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
+import { browser } from "wxt/browser";
+import type { BypassMessage } from "@/lib/messages";
+import { docKey, getDoc, saveDoc } from "@/lib/storage";
+import { getFileName } from "@/lib/viewer-url";
+
+const asset = (path: string) => new URL(`/pdfjs/${path}`, location.href).href;
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = asset("build/pdf.worker.min.mjs");
+
+const SAVE_DELAY_MS = 400;
+const RESTORE_SETTLE_MS = 600;
+
+export interface SessionState {
+  title: string;
+  page: number;
+  /** 0 until the PDF has loaded. */
+  pages: number;
+  scale: number;
+  /** A preset such as "auto", or the scale as a string. */
+  scaleValue: string;
+  /** The page we jumped back to, if any. */
+  resumedPage: number | null;
+  error: string | null;
+}
+
+interface ViewLocation {
+  pageNumber: number;
+  pdfOpenParams: string;
+}
+
+export class PdfSession {
+  private state: SessionState;
+  private listeners = new Set<() => void>();
+  private abort = new AbortController();
+
+  private eventBus = new EventBus();
+  private linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK });
+  private viewer: PDFViewer;
+  private loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
+  private doc: pdfjsLib.PDFDocumentProxy | null = null;
+
+  private storageKey: string | null = null;
+  private lastLocation: ViewLocation | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  private restoring = true; // don't overwrite the saved page while we jump to it
+
+  constructor(private readonly fileUrl: string, container: HTMLDivElement) {
+    this.state = {
+      title: "Loading…",
+      page: 1,
+      pages: 0,
+      scale: 1,
+      scaleValue: "auto",
+      resumedPage: null,
+      error: null,
+    };
+    this.viewer = new PDFViewer({
+      container,
+      eventBus: this.eventBus,
+      linkService: this.linkService,
+      abortSignal: this.abort.signal, // supported, but missing from the types
+    } as ConstructorParameters<typeof PDFViewer>[0]);
+    this.linkService.setViewer(this.viewer);
+
+    this.eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => this.update({ page: pageNumber }));
+    this.eventBus.on("scalechanging", ({ scale, presetValue }: { scale: number; presetValue?: string }) =>
+      this.update({ scale, scaleValue: String(presetValue ?? scale) }));
+    this.eventBus.on("updateviewarea", ({ location }: { location: ViewLocation }) => {
+      this.lastLocation = location;
+      this.scheduleSave();
+    });
+    this.eventBus.on("pagesinit", () => void this.restore());
+
+    const { signal } = this.abort;
+    window.addEventListener("pagehide", this.save, { signal });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.save(); }, { signal });
+
+    void this.open();
+  }
+
+  // ---------- State for React ----------
+  getState = () => this.state;
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  };
+
+  private update(patch: Partial<SessionState>) {
+    if (this.abort.signal.aborted) return;
+    this.state = { ...this.state, ...patch };
+    this.listeners.forEach((listener) => listener());
+  }
+
+  // ---------- Controls ----------
+  nextPage = () => void this.viewer.nextPage();
+  previousPage = () => void this.viewer.previousPage();
+  zoomIn = () => this.viewer.increaseScale();
+  zoomOut = () => this.viewer.decreaseScale();
+
+  setScale(value: string) {
+    if (this.doc) this.viewer.currentScaleValue = value;
+  }
+
+  /** Goes to a page, clamped to the document, and returns the page used. */
+  goToPage(page: number): number {
+    if (!this.doc) return 1;
+    const target = Math.min(Math.max(1, page || 1), this.doc.numPages);
+    this.viewer.currentPageNumber = target;
+    return target;
+  }
+
+  async download() {
+    if (!this.doc) return;
+    const data = await this.doc.getData();
+    const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
+    Object.assign(document.createElement("a"), { href: url, download: getFileName(this.fileUrl) }).click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  async openInChromeViewer() {
+    this.save();
+    const message: BypassMessage = { type: "bypass", url: this.fileUrl };
+    await browser.runtime.sendMessage(message);
+    location.href = this.fileUrl + (this.lastLocation ? `#page=${this.lastLocation.pageNumber}` : "");
+  }
+
+  destroy() {
+    this.save();
+    clearTimeout(this.saveTimer);
+    this.abort.abort();
+    this.viewer.setDocument(null as never);
+    this.linkService.setDocument(null);
+    void this.loadingTask?.destroy();
+  }
+
+  // ---------- Loading ----------
+  private async open() {
+    const task = pdfjsLib.getDocument({
+      url: this.fileUrl,
+      withCredentials: true,
+      cMapUrl: asset("cmaps/"),
+      cMapPacked: true,
+      standardFontDataUrl: asset("standard_fonts/"),
+      wasmUrl: asset("wasm/"),
+      iccUrl: asset("iccs/"),
+    });
+    this.loadingTask = task;
+    task.onPassword = (submit: (password: string) => void, reason: number) => {
+      const password = prompt(
+        reason === pdfjsLib.PasswordResponses.INCORRECT_PASSWORD
+          ? "Wrong password. Try again:"
+          : "This PDF is password-protected. Enter the password:",
+      );
+      if (password === null) void task.destroy();
+      else submit(password);
+    };
+
+    let doc: pdfjsLib.PDFDocumentProxy;
+    try {
+      doc = await task.promise;
+    } catch (err) {
+      if (this.abort.signal.aborted) return;
+      console.error(err);
+      this.update({ title: "Couldn't open PDF", error: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+
+    let title = getFileName(this.fileUrl);
+    try {
+      const info = (await doc.getMetadata()).info as { Title?: string };
+      const metaTitle = info.Title?.trim();
+      if (metaTitle && !/^untitled/i.test(metaTitle)) title = metaTitle;
+    } catch { /* keep the file name */ }
+    if (this.abort.signal.aborted) return;
+
+    this.doc = doc;
+    // The fingerprint identifies the file itself, so changed links still resume.
+    this.storageKey = docKey(doc.fingerprints[0] || this.fileUrl);
+    this.update({ title, pages: doc.numPages });
+    this.viewer.setDocument(doc);
+    this.linkService.setDocument(doc, null);
+  }
+
+  // ---------- Saving and resuming ----------
+  private save = () => {
+    if (!this.storageKey || !this.lastLocation || !this.doc || this.restoring) return;
+    void saveDoc(this.storageKey, {
+      url: this.fileUrl,
+      title: this.state.title,
+      page: this.lastLocation.pageNumber,
+      pages: this.doc.numPages,
+      hash: this.lastLocation.pdfOpenParams.slice(1),
+      updated: Date.now(),
+    });
+  };
+
+  private scheduleSave() {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = setTimeout(this.save, SAVE_DELAY_MS);
+  }
+
+  private async restore() {
+    const saved = this.storageKey ? await getDoc(this.storageKey) : undefined;
+    if (this.abort.signal.aborted || !this.doc) return;
+
+    this.viewer.currentScaleValue = "auto";
+    const linkHash = location.hash.slice(1);
+    if (/(^|&)(page|nameddest)=/.test(linkHash)) {
+      this.linkService.setHash(linkHash); // a page in the link wins over the saved one
+    } else if (saved && saved.page > 1 && saved.page <= this.doc.numPages) {
+      this.linkService.setHash(saved.hash || `page=${saved.page}`);
+      this.update({ resumedPage: saved.page });
+    }
+
+    // Let the jump settle before recording the position again.
+    setTimeout(() => {
+      if (this.abort.signal.aborted) return;
+      this.restoring = false;
+      this.scheduleSave();
+    }, RESTORE_SETTLE_MS);
+  }
+}
