@@ -4,7 +4,7 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 
 ## Install
 
-1. Run `npm install`, then `npm run build`.
+1. Run `pnpm install`, then `pnpm build`.
 2. Go to `chrome://extensions` and turn on **Developer mode** (top right).
 3. Click **Load unpacked** and pick `.output/chrome-mv3`.
 4. For PDFs on your computer (`file://`), open **Details** on PDF Resume and turn on **Allow access to file URLs**.
@@ -59,11 +59,11 @@ Built with [WXT](https://wxt.dev), React, TypeScript and [pdf.js](https://mozill
 
 | Command | What it does |
 |---|---|
-| `npm run dev` | Builds to `chrome-mv3-dev` and reloads the extension as you edit |
-| `npm run build` | Production build in `chrome-mv3` |
-| `npm run typecheck` | Checks types |
-| `npm test` | Builds, then tests the extension in Chromium (run `npx playwright install chromium` once first) |
-| `npm run zip` | Packages the build for the Chrome Web Store |
+| `pnpm dev` | Builds to `chrome-mv3-dev` and reloads the extension as you edit |
+| `pnpm build` | Production build in `chrome-mv3` |
+| `pnpm typecheck` | Checks types |
+| `pnpm test` | Builds, then tests the extension in Chromium (run `pnpm exec playwright install chromium` once first) |
+| `pnpm zip` | Packages the build for the Chrome Web Store |
 
 - `entrypoints/background.ts` redirects PDF links to the viewer.
 - `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; `highlighter.ts` handles highlighted text; `embedded-notes.ts` keeps notes inside downloads; `text-extractor.ts` reads scanned pages; the React components are the UI around it.
