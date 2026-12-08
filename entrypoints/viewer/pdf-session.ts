@@ -110,6 +110,10 @@ export class PdfSession {
   zoomIn = () => this.zoomTo(ZOOM_STEPS.find((step) => step > this.viewer.currentScale + 0.005));
   zoomOut = () => this.zoomTo(ZOOM_STEPS.findLast((step) => step < this.viewer.currentScale - 0.005));
 
+  /** Sets the zoom, kept within the smallest and largest step. */
+  zoomToPercent = (percent: number) =>
+    this.zoomTo(Math.min(Math.max(percent / 100, ZOOM_STEPS[0]!), ZOOM_STEPS.at(-1)!));
+
   private zoomTo(step: number | undefined) {
     if (step !== undefined) this.setScale(String(step));
   }

@@ -140,14 +140,41 @@ test("zooms in Chrome's steps and refits when the window resizes", async ({ cont
   expect(wide).toBeGreaterThan(700);
 
   for (let i = 0; i < 20; i++) await page.locator("#zoomOut").click();
-  await expect(zoom).toHaveText("25%");
+  await expect(zoom).toHaveValue("25%");
   for (const step of ["33%", "50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%"]) {
     await page.locator("#zoomIn").click();
-    await expect(zoom).toHaveText(step);
+    await expect(zoom).toHaveValue(step);
   }
   await page.setViewportSize({ width: 1200, height: 700 });
   await page.waitForTimeout(300);
-  await expect(zoom).toHaveText("125%"); // a chosen zoom isn't changed by resizing
+  await expect(zoom).toHaveValue("125%"); // a chosen zoom isn't changed by resizing
+});
+
+test("zoom and page boxes take typed numbers only", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  const type = async (id: string, text: string, key = "Enter") => {
+    await page.locator(id).click();
+    await page.locator(id).press("ControlOrMeta+a");
+    await page.locator(id).pressSequentially(text);
+    await page.locator(id).press(key);
+  };
+  const zoom = page.locator("#zoomLevel");
+
+  for (const [typed, result] of [["137", "137%"], ["8a0%", "80%"], ["9999", "500%"], ["5", "25%"], ["abc", "25%"]] as const) {
+    await type("#zoomLevel", typed);
+    await expect(zoom).toHaveValue(result);
+  }
+  await type("#zoomLevel", "90", "Escape");
+  await expect(zoom).toHaveValue("25%");
+  await type("#zoomLevel", "100", "Tab"); // leaving the box applies it too
+  await expect(zoom).toHaveValue("100%");
+  expect(await page.locator(".page").first().evaluate((el) => el.clientWidth)).toBe(816); // 612pt at 100%
+
+  const number = page.locator("#pageNumber");
+  for (const [typed, result] of [["x4", "4"], ["99", "4"], ["0", "4"], ["10", "10"]] as const) {
+    await type("#pageNumber", typed);
+    await expect(number).toHaveValue(result);
+  }
 });
 
 test("rotates pages and remembers it", async ({ context, extensionUrl: _ }) => {

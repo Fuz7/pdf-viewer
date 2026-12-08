@@ -1,5 +1,5 @@
 import { Download, ExternalLink, Maximize, Minus, MoveHorizontal, Plus, RotateCcw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { NumberBox } from "./NumberBox";
 import type { PdfSession, SessionState } from "./pdf-session";
 
 interface Props {
@@ -18,11 +18,22 @@ export function Toolbar({ session, state, fileUrl }: Props) {
       <div id="title" className="title" title={fileUrl}>{title}</div>
 
       <div className="group">
-        <PageInput session={session} page={page} pages={pages} />
+        <NumberBox
+          id="pageNumber"
+          label="Page number"
+          value={page}
+          onCommit={(n) => { if (n >= 1 && n <= pages) session.goToPage(n); }}
+        />
         <span id="pageCount">/ {pages || "–"}</span>
         <span className="sep" />
         <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}><Minus size={18} /></button>
-        <span id="zoomLevel">{Math.round(scale * 100)}%</span>
+        <NumberBox
+          id="zoomLevel"
+          label="Zoom level"
+          value={Math.round(scale * 100)}
+          suffix="%"
+          onCommit={session.zoomToPercent}
+        />
         <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}><Plus size={18} /></button>
         <span className="sep" />
         <button id="fit" title={fitLabel} aria-label={fitLabel} onClick={() => session.setScale(isFitPage ? "page-width" : "page-fit")}>
@@ -46,24 +57,5 @@ export function Toolbar({ session, state, fileUrl }: Props) {
         </button>
       </div>
     </header>
-  );
-}
-
-function PageInput({ session, page, pages }: { session: PdfSession; page: number; pages: number }) {
-  const ref = useRef<HTMLInputElement>(null);
-
-  useEffect(() => { ref.current!.value = String(page); }, [page]);
-
-  // React's onChange fires on every keystroke, which would jump to page 1
-  // while typing "12". The native event waits for Enter or blur.
-  useEffect(() => {
-    const input = ref.current!;
-    const onChange = () => { input.value = String(session.goToPage(parseInt(input.value, 10))); };
-    input.addEventListener("change", onChange);
-    return () => input.removeEventListener("change", onChange);
-  }, [session]);
-
-  return (
-    <input id="pageNumber" ref={ref} type="number" min={1} max={pages || undefined} defaultValue={page} aria-label="Page number" onFocus={(e) => e.target.select()} />
   );
 }

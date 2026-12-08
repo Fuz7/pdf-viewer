@@ -2,7 +2,7 @@
   --bar: #3c3c3c;
   --bar-fg: #f1f1f1;
   --bar-muted: #c4c4c4;
-  --bg: #525659;
+  --bg: #282828;
   --accent: #8ab4f8;
   --toolbar-h: 56px;
   color-scheme: dark;
@@ -59,18 +59,16 @@ button:disabled { opacity: .4; cursor: default; }
 #zoomIn, #zoomOut, #fit, #rotate, #download { width: 32px; height: 32px; padding: 0; border-radius: 50%; }
 button:hover { background: rgb(255 255 255 / .08); }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#zoomLevel { width: 44px; text-align: center; user-select: none; }
 
-#pageNumber {
+#pageNumber, #zoomLevel {
   width: 40px;
   height: 24px;
   padding: 0 4px;
   border-radius: 2px;
   text-align: center;
   background: rgb(0 0 0 / .5);
-  -moz-appearance: textfield;
 }
-#pageNumber::-webkit-inner-spin-button, #pageNumber::-webkit-outer-spin-button { -webkit-appearance: none; }
+#zoomLevel { width: 48px; }
 #pageCount { white-space: nowrap; }
 
 .sep { width: 1px; height: 20px; background: rgb(255 255 255 / .3); margin: 0 8px; }
@@ -96,7 +94,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   align-items: center;
   gap: 12px;
   padding: 10px 14px 10px 16px;
-  background: #1f1f22;
+  background: var(--bar);
   color: var(--bar-fg);
   border-radius: 8px;
   box-shadow: 0 4px 16px rgb(0 0 0 / .4);
@@ -110,7 +108,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
   margin: 0 auto;
   max-width: 560px;
   padding: 20px 24px;
-  background: #1f1f22;
+  background: var(--bar);
   color: var(--bar-fg);
   border-radius: 10px;
   z-index: 15;
