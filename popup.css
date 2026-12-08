@@ -1,0 +1,25 @@
+:root { color-scheme: light dark; --muted: #6b6b73; --line: rgb(127 127 127 / .25); --accent: #1a73e8; }
+@media (prefers-color-scheme: dark) { :root { --muted: #a0a0a6; --accent: #8ab4f8; } }
+
+body { width: 340px; margin: 0; padding: 12px 14px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+header strong { font-size: 14px; }
+.switch { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--muted); }
+
+h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 6px; }
+
+ul { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; }
+li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line); }
+li:first-child { border-top: none; }
+li a { flex: 1; min-width: 0; padding: 8px 0; color: inherit; text-decoration: none; }
+li a:hover .name { color: var(--accent); }
+.name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.meta { color: var(--muted); font-size: 12px; }
+
+.remove { border: none; background: none; color: var(--muted); cursor: pointer; font-size: 16px; padding: 4px 6px; border-radius: 4px; }
+.remove:hover { background: var(--line); }
+
+button.wide { width: 100%; padding: 8px; border-radius: 6px; border: 1px solid var(--line); background: none; color: var(--accent); cursor: pointer; font: inherit; font-weight: 600; }
+button.wide:hover { background: var(--line); }
+
+#empty { color: var(--muted); margin: 4px 0; }

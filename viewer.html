@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PDF Resume</title>
+  <link rel="icon" href="icons/32.png">
+  <link rel="stylesheet" href="pdfjs/web/pdf_viewer.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header id="toolbar">
+    <div class="group">
+      <button id="prev" title="Previous page (P)" aria-label="Previous page">&#8249;</button>
+      <input id="pageNumber" type="number" min="1" value="1" aria-label="Page number">
+      <span id="pageCount">/ –</span>
+      <button id="next" title="Next page (N)" aria-label="Next page">&#8250;</button>
+    </div>
+
+    <div id="title" class="title">Loading…</div>
+
+    <div class="group">
+      <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out">&minus;</button>
+      <select id="scaleSelect" aria-label="Zoom">
+        <option value="auto">Auto</option>
+        <option value="page-width">Page width</option>
+        <option value="page-fit">Whole page</option>
+        <option value="0.5">50%</option>
+        <option value="0.75">75%</option>
+        <option value="1">100%</option>
+        <option value="1.25">125%</option>
+        <option value="1.5">150%</option>
+        <option value="2">200%</option>
+        <option value="custom" hidden></option>
+      </select>
+      <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in">+</button>
+      <span class="sep"></span>
+      <button id="download" title="Download">Download</button>
+      <button id="native" title="Open in Chrome's built-in viewer (for printing, forms, etc.)">Chrome viewer</button>
+    </div>
+  </header>
+
+  <div id="toast" role="status" hidden>
+    <span id="toastText"></span>
+    <button id="toastAction"></button>
+  </div>
+
+  <div id="error" hidden></div>
+
+  <div id="viewerContainer">
+    <div id="viewer" class="pdfViewer"></div>
+  </div>
+
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>
