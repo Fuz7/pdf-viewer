@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
@@ -363,10 +363,16 @@ test("drawings: undo, erase, restore and download", async ({ context, extensionU
   await page.waitForTimeout(800);
   expect(await stored()).toBe(before);
 
-  const download = page.waitForEvent("download");
-  await page.locator("#download").click();
-  const path = info.outputPath("annotated.pdf");
-  await (await download).saveAs(path);
+  const save = async (version: string, name: string) => {
+    await page.locator("#download").click();
+    if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-menu.png` });
+    const download = page.waitForEvent("download");
+    await page.getByRole("menuitem", { name: version }).click();
+    await (await download).saveAs(info.outputPath(name));
+    return info.outputPath(name);
+  };
+  expect(readFileSync(await save("Original", "original.pdf")).equals(pdf)).toBe(true);
+  const path = await save("With text and drawings", "annotated.pdf");
   const copy = await openPdf(context, pathToFileURL(path).href);
   expect(copy.url()).toContain(extensionUrl);
   await copy.waitForTimeout(1000);

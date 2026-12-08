@@ -161,10 +161,9 @@ export class PdfSession {
     else if (item.dest) void this.linkService.goToDestination(item.dest);
   }
 
-  async download() {
+  async download(version: "original" | "annotated") {
     if (!this.doc) return;
-    this.annotator.finish();
-    const data = await (this.annotator.hasDrawings ? this.doc.saveDocument() : this.doc.getData());
+    const data = await (version === "annotated" ? this.doc.saveDocument() : this.doc.getData());
     const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
     Object.assign(document.createElement("a"), { href: url, download: getFileName(this.fileUrl) }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);

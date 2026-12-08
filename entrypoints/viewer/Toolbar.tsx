@@ -1,4 +1,5 @@
-import { Download, ExternalLink, Maximize, Menu, Minus, MoveHorizontal, Plus, Redo2, RotateCcw, Signature, Type, Undo2 } from "lucide-react";
+import { ExternalLink, Maximize, Menu, Minus, MoveHorizontal, Plus, Redo2, RotateCcw, Signature, Type, Undo2 } from "lucide-react";
+import { DownloadButton } from "./DownloadButton";
 import { NumberBox } from "./NumberBox";
 import type { PdfSession, SessionState } from "./pdf-session";
 
@@ -58,7 +59,7 @@ export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar 
       </div>
 
       <div className="group end">
-        <button id="download" className="round" title="Download" aria-label="Download" onClick={() => session.download()}><Download size={18} /></button>
+        <DownloadButton session={session} />
         <button
           id="native"
           title="Open in Chrome's built-in viewer (for printing, forms, etc.)"

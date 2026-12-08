@@ -27,7 +27,7 @@ Open it with the menu button at the top left.
 
 The text and draw buttons in the toolbar open a second sidebar on the right with sizes, colors, the colors already used in this PDF, a color picker and an eyedropper. Draw has a pen, highlighter and eraser, and each stroke can be undone on its own. The eraser marks strokes red and erases them when you let go.
 
-Bookmarks and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** saves a copy with your drawings in it.
+Bookmarks and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** lets you choose the original or a copy with your text and drawings in it.
 
 ## Toolbar and popup
 
