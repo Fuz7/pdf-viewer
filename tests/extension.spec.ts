@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { test as base, chromium, expect, type BrowserContext, type Page } from "@playwright/test";
-import { makePdf } from "./make-pdf";
+import { makePdf, makeScannedPdf } from "./make-pdf";
 
 const pdf = makePdf(10);
 const extension = resolve(process.env.OUT_DIR || ".output", "chrome-mv3");
@@ -489,4 +489,91 @@ test("history and used colors show what was drawn and typed", async ({ context, 
   await expect(page.locator(".history .row")).toHaveCount(0);
   await page.locator("#undo").click();
   await expect(page.locator(".history .row")).toHaveCount(1);
+});
+
+test("text on scanned pages can be selected", async ({ context, extensionUrl: _ }, info) => {
+  const page = await context.newPage();
+  await page.setViewportSize({ width: 1224, height: 1584 });
+  await page.setContent(`<body style="margin:150px;font:40px serif"><p>The quick brown fox jumps over the lazy dog.</p><p>Reading scanned pages.</p></body>`);
+  const path = info.outputPath("scan.pdf");
+  writeFileSync(path, makeScannedPdf(await page.screenshot({ type: "jpeg", quality: 90 }), 1224, 1584));
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.goto(pathToFileURL(path).href).catch(() => {});
+  const text = page.locator(".textLayer");
+  await expect(text).toContainText("quick brown fox", { timeout: 25_000 });
+  await expect(page.locator("#extracting")).toHaveCount(0);
+  const first = (await text.locator("span", { hasText: "The" }).first().boundingBox())!;
+  const last = (await text.locator("span", { hasText: "dog" }).first().boundingBox())!;
+  await page.mouse.move(first.x + 1, first.y + first.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(last.x + last.width - 1, last.y + last.height / 2, { steps: 40 });
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-scan.png` });
+  await page.mouse.up();
+  expect(await page.evaluate(() => getSelection()!.toString())).toContain("quick brown fox jumps over the lazy");
+
+  await page.reload(); // saved, so there's no second wait
+  await expect(text).toContainText("quick brown fox", { timeout: 2000 });
+});
+
+test("selected text can be highlighted, found again and removed", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  const text = page.locator('.page[data-page-number="1"] .textLayer span').first();
+  await expect(text).toHaveText("Page 1");
+  await page.waitForTimeout(800); // let the layout settle
+  const box = (await text.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width + 40, box.y + box.height / 2, { steps: 40 });
+  await page.mouse.up();
+  const mark = page.locator(".highlightedText > div");
+  await expect(mark).toHaveCount(0); // only selected
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-popup.png` });
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await expect(mark).toHaveCount(1);
+  await page.keyboard.press("Control+z");
+  await expect(mark).toHaveCount(0);
+  await page.keyboard.press("Control+y");
+  await expect(mark).toHaveCount(1);
+  const button = page.getByRole("button", { name: "Highlight text" });
+  await button.click();
+
+  // With the tool on, selecting is enough. The new color replaces the old one.
+  await page.getByRole("button", { name: "Color #81c995" }).click();
+  await page.waitForTimeout(800);
+  const line = (await text.boundingBox())!;
+  await page.mouse.move(line.x + 1, line.y + line.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width + 40, line.y + line.height / 2, { steps: 40 });
+  await page.mouse.up();
+  await expect(mark).toHaveCount(1);
+  await expect(mark).toHaveCSS("background-color", "rgb(129, 201, 149)");
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-tool.png` });
+  await page.locator("#tools").getByRole("button", { name: "Undo" }).click();
+  await expect(mark).toHaveCSS("background-color", "rgb(253, 214, 99)");
+  await page.locator("#tools").getByRole("button", { name: "Redo" }).click();
+  await expect(mark).toHaveCSS("background-color", "rgb(129, 201, 149)");
+  await button.click();
+  await expect(page.locator("#tools")).toHaveCount(0);
+
+  await page.locator("#menu").click();
+  await page.getByRole("tab", { name: "Highlights" }).click();
+  await expect(page.locator(".highlights .quote")).toHaveText(["Page 1"]);
+  await readTo(page, 6);
+
+  await page.reload();
+  await expect(page.locator("#pageNumber")).toHaveValue("6");
+  await page.locator(".highlights .name").click();
+  await expect(page.locator("#pageNumber")).toHaveValue("1");
+  await expect(mark).toHaveCount(1);
+  await page.waitForTimeout(800);
+  const [marked, words] = [(await mark.boundingBox())!, (await text.boundingBox())!];
+  expect(Math.abs(marked.x - words.x)).toBeLessThan(2);
+  expect(Math.abs(marked.y - words.y)).toBeLessThan(2);
+  if (process.env.SHOT) await page.screenshot({ path: `${process.env.SHOT}-marked.png` });
+
+  await page.mouse.click(marked.x + marked.width / 2, marked.y + marked.height / 2);
+  await page.getByRole("button", { name: "Remove highlight", exact: true }).click();
+  await expect(mark).toHaveCount(0);
+  await expect(page.locator(".highlights")).toHaveCount(0);
 });

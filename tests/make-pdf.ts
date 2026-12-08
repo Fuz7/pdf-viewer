@@ -31,3 +31,25 @@ export function makePdf(pages: number): Buffer {
   out += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return Buffer.from(out, "latin1");
 }
+
+/** Builds a one-page PDF that is only a picture, like a scan. */
+export function makeScannedPdf(jpeg: Buffer, width: number, height: number): Buffer {
+  const chunks: Buffer[] = [Buffer.from("%PDF-1.4\n")];
+  const offsets: number[] = [];
+  const size = () => chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+  const add = (body: string, stream?: Buffer) => {
+    offsets.push(size());
+    chunks.push(Buffer.from(`${offsets.length} 0 obj\n${body}\n`));
+    if (stream) chunks.push(Buffer.from("stream\n"), stream, Buffer.from("\nendstream\n"));
+    chunks.push(Buffer.from("endobj\n"));
+  };
+  const draw = Buffer.from("612 0 0 792 0 0 cm /Scan Do");
+  add("<< /Type /Catalog /Pages 2 0 R >>");
+  add("<< /Type /Pages /Count 1 /Kids [3 0 R] >>");
+  add("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /XObject << /Scan 5 0 R >> >> >>");
+  add(`<< /Length ${draw.length} >>`, draw);
+  add(`<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`, jpeg);
+  const xref = size();
+  chunks.push(Buffer.from(`xref\n0 6\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`));
+  return Buffer.concat(chunks);
+}

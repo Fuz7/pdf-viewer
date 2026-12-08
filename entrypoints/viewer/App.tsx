@@ -1,5 +1,7 @@
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getFileUrl } from "@/lib/viewer-url";
+import { HighlightPopup } from "./HighlightPopup";
 import { PdfSession } from "./pdf-session";
 import { ResumeToast } from "./ResumeToast";
 import { isSidebarTab, Sidebar, type SidebarTab } from "./Sidebar";
@@ -86,7 +88,13 @@ function SessionUi({ session, sidebar, onSidebarChange }: SessionUiProps) {
       {sidebar.open && (
         <Sidebar session={session} state={state} tab={sidebar.tab} onTabChange={(tab) => onSidebarChange({ open: true, tab })} />
       )}
-      <ToolsPanel annotator={session.annotator} state={state.annotator} />
+      <ToolsPanel annotator={session.annotator} state={state.annotator} highlights={state.highlights} />
+      <HighlightPopup
+        highlighter={session.highlighter}
+        color={state.annotator.styles.highlight.color}
+        mode={state.annotator.tool === "highlight" ? "highlight" : toolsOpen ? "off" : "read"}
+      />
+      {state.extractingText && <div id="extracting" role="status"><LoaderCircle size={16} /> Extracting text from PDF…</div>}
       {state.resumedPage !== null && (
         <ResumeToast page={state.resumedPage} pages={state.pages} onRestart={() => session.goToPage(1)} />
       )}

@@ -1,4 +1,5 @@
-import { Eraser, Highlighter, PenLine, X } from "lucide-react";
+import { Eraser, Highlighter, PenLine, Redo2, Undo2, X } from "lucide-react";
+import type { Highlight } from "@/lib/storage";
 import type { Annotator, AnnotatorState, StyledTool } from "./annotator";
 import { ColorPicker } from "./ColorPicker";
 
@@ -21,24 +22,41 @@ const COLORS: Record<StyledTool, string[]> = {
   text: ALL_COLORS,
   pen: ALL_COLORS,
   highlighter: ALL_COLORS.slice(5, 15),
+  highlight: ALL_COLORS.slice(5, 15), // light enough to read through
 };
 
-/** The right sidebar: options for the text or drawing tool in use. */
-export function ToolsPanel({ annotator, state }: { annotator: Annotator; state: AnnotatorState }) {
-  const { tool, styles, history } = state;
+interface Props {
+  annotator: Annotator;
+  state: AnnotatorState;
+  highlights: Highlight[];
+}
+
+/** The right sidebar: options for the tool in use. */
+export function ToolsPanel({ annotator, state, highlights }: Props) {
+  const { tool, styles, history, canUndo, canRedo } = state;
   if (!tool) return null;
+  const name = tool === "text" ? "Text" : tool === "highlight" ? "Highlight" : "Draw";
+  const usedColors = [...highlights, ...history].map((item) => item.color);
 
   return (
-    <aside id="tools" aria-label={tool === "text" ? "Text options" : "Draw options"}>
+    <aside id="tools" aria-label={`${name} options`}>
       <div className="panel">
         <div className="heading">
-          <h2>{tool === "text" ? "Text" : "Draw"}</h2>
+          <h2>{name}</h2>
           <button className="icon" title="Close" aria-label="Close" onClick={() => annotator.setTool(null)}><X size={16} /></button>
         </div>
 
-        {tool === "text" ? (
-          <p className="hint">Click on the page and type. Click a text box to move or delete it.</p>
-        ) : (
+        {tool === "text" && <p className="hint">Click on the page and type. Click a text box to move or delete it.</p>}
+        {tool === "highlight" && (
+          <>
+            <p className="hint">Select text on the page to highlight it. Click a highlight to remove it.</p>
+            <div className="undo">
+              <button className="wide" disabled={!canUndo} onClick={annotator.undo}><Undo2 size={16} /> Undo</button>
+              <button className="wide" disabled={!canRedo} onClick={annotator.redo}><Redo2 size={16} /> Redo</button>
+            </div>
+          </>
+        )}
+        {name === "Draw" && (
           <div className="tools">
             {DRAW_TOOLS.map(({ id, label, Icon }) => (
               <button key={id} title={label} aria-label={label} aria-pressed={tool === id} onClick={() => annotator.setTool(id)}>
@@ -49,7 +67,7 @@ export function ToolsPanel({ annotator, state }: { annotator: Annotator; state: 
         )}
         {tool === "eraser" && <p className="hint">Drag over strokes to mark them red. They're erased when you let go.</p>}
 
-        {tool !== "eraser" && (
+        {tool !== "eraser" && tool !== "highlight" && (
           <>
             <h3>Size</h3>
             {tool === "text" ? (
@@ -65,14 +83,16 @@ export function ToolsPanel({ annotator, state }: { annotator: Annotator; state: 
                 ))}
               </div>
             )}
-            <ColorPicker
-              key={tool}
-              colors={COLORS[tool]}
-              usedColors={[...new Set(history.map((item) => item.color))]}
-              value={styles[tool].color.toLowerCase()}
-              onChange={(color) => annotator.setStyle(tool, { color })}
-            />
           </>
+        )}
+        {tool !== "eraser" && (
+          <ColorPicker
+            key={tool}
+            colors={COLORS[tool]}
+            usedColors={[...new Set(usedColors)]}
+            value={styles[tool].color.toLowerCase()}
+            onChange={(color) => annotator.setStyle(tool, { color })}
+          />
         )}
       </div>
     </aside>

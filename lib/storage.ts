@@ -19,12 +19,28 @@ export interface Bookmark {
   name: string;
 }
 
+/** In PDF coordinates. */
+export type Rect = [left: number, bottom: number, right: number, top: number];
+
+export interface HighlightPart {
+  page: number;
+  rects: Rect[];
+}
+
+/** Text the reader highlighted. It has a part for each page it covers. */
+export interface Highlight {
+  id: string;
+  text: string;
+  color: string;
+  parts: [HighlightPart, ...HighlightPart[]];
+}
+
 /** A text box or stroke, in the form pdf.js reads and writes. */
 export interface SavedDrawing {
   annotationType: number;
   pageIndex: number;
   id?: string | null;
-  rect: [left: number, bottom: number, right: number, top: number];
+  rect: Rect;
   color: ArrayLike<number>;
   opacity?: number;
   /** The text of a text box. */
@@ -35,8 +51,19 @@ export interface SavedDrawing {
   [key: string]: unknown;
 }
 
+/** A word read from a scanned page, in PDF coordinates. */
+export interface TextItem {
+  str: string;
+  transform: number[];
+  width: number;
+  height: number;
+  hasEOL: boolean;
+}
+
 const DOC_PREFIX = "doc:";
+const PAGE_TEXT_PREFIX = "text:";
 const BOOKMARKS_PREFIX = "bookmarks:";
+const HIGHLIGHTS_PREFIX = "highlights:";
 const DRAWINGS_PREFIX = "drawings:";
 
 export const docKey = (id: string) => DOC_PREFIX + id;
@@ -50,16 +77,29 @@ export function saveDoc(key: string, doc: SavedDoc) {
   return browser.storage.local.set({ [key]: doc });
 }
 
-/** Where a PDF's bookmarks and drawings are kept, if it has any. */
+/** Where a PDF's bookmarks, highlights and drawings are kept, if it has any. */
 export async function getNoteKeys(key: string): Promise<string[]> {
   const id = key.slice(DOC_PREFIX.length);
   const all = await browser.storage.local.get(null);
-  return Object.keys(all).filter((k) => k === BOOKMARKS_PREFIX + id || k.startsWith(`${DRAWINGS_PREFIX}${id}:`));
+  return Object.keys(all).filter((k) =>
+    k === BOOKMARKS_PREFIX + id || k === HIGHLIGHTS_PREFIX + id || k.startsWith(`${DRAWINGS_PREFIX}${id}:`));
 }
 
-/** Removes a PDF's saved place, bookmarks and drawings. */
+/** Removes everything saved about a PDF. */
 export async function forgetDoc(key: string) {
-  await browser.storage.local.remove([key, ...(await getNoteKeys(key))]);
+  const textPrefix = `${PAGE_TEXT_PREFIX}${key.slice(DOC_PREFIX.length)}:`;
+  const all = Object.keys(await browser.storage.local.get(null));
+  await browser.storage.local.remove([key, ...(await getNoteKeys(key)), ...all.filter((k) => k.startsWith(textPrefix))]);
+}
+
+/** The text read from a scanned page, or undefined if it hasn't been read yet. */
+export async function loadPageText(id: string, page: number): Promise<TextItem[] | undefined> {
+  const key = `${PAGE_TEXT_PREFIX}${id}:${page}`;
+  return (await browser.storage.local.get<Record<string, TextItem[] | undefined>>(key))[key];
+}
+
+export function savePageText(id: string, page: number, items: TextItem[]) {
+  return browser.storage.local.set({ [`${PAGE_TEXT_PREFIX}${id}:${page}`]: items });
 }
 
 async function getList<T>(key: string): Promise<T[]> {
@@ -74,6 +114,12 @@ function setList<T>(key: string, list: T[]) {
 
 export const loadBookmarks = (id: string) => getList<Bookmark>(BOOKMARKS_PREFIX + id);
 export const saveBookmarks = (id: string, list: Bookmark[]) => setList(BOOKMARKS_PREFIX + id, list);
+
+export async function loadHighlights(id: string): Promise<Highlight[]> {
+  // The first highlights were always yellow and didn't save a color.
+  return (await getList<Highlight>(HIGHLIGHTS_PREFIX + id)).map((h) => ({ ...h, color: h.color ?? "#fdd663" }));
+}
+export const saveHighlights = (id: string, list: Highlight[]) => setList(HIGHLIGHTS_PREFIX + id, list);
 
 export const drawingsKey = (id: string, length: number) => `${DRAWINGS_PREFIX}${id}:${length}`;
 export const loadDrawings = (key: string) => getList<SavedDrawing>(key);

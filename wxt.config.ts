@@ -11,6 +11,14 @@ const PDFJS = resolve("node_modules/pdfjs-dist");
 const PDFJS_FOLDERS = ["cmaps", "standard_fonts", "wasm", "iccs"];
 const PDFJS_FILES = ["LICENSE", "build/pdf.worker.min.mjs"];
 
+// Reads the text on scanned pages, also loaded at runtime.
+const TESSERACT_FILES = {
+  "LICENSE": "tesseract.js-core/LICENSE",
+  "worker.min.js": "tesseract.js/dist/worker.min.js",
+  "core.wasm.js": "tesseract.js-core/tesseract-core-simd-lstm.wasm.js",
+  "eng.traineddata.gz": "@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz",
+};
+
 export default defineConfig({
   modules: ["@wxt-dev/module-react"],
   outDir: process.env.OUT_DIR || ".output",
@@ -39,6 +47,9 @@ export default defineConfig({
       ];
       for (const path of paths) {
         files.push({ absoluteSrc: join(PDFJS, path), relativeDest: `pdfjs/${path}` });
+      }
+      for (const [name, source] of Object.entries(TESSERACT_FILES)) {
+        files.push({ absoluteSrc: resolve("node_modules", source), relativeDest: `tesseract/${name}` });
       }
     },
   },

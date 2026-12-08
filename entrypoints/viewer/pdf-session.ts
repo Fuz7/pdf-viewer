@@ -4,9 +4,11 @@ import * as pdfjsLib from "pdfjs-dist"; // must come first: pdf_viewer reads glo
 import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { browser } from "wxt/browser";
 import type { BypassMessage } from "@/lib/messages";
-import { docKey, getDoc, saveDoc } from "@/lib/storage";
+import { docKey, getDoc, saveDoc, type Highlight } from "@/lib/storage";
 import { getFileName } from "@/lib/viewer-url";
 import { Annotator, initialAnnotatorState, type AnnotatorState } from "./annotator";
+import { Highlighter } from "./highlighter";
+import { TextExtractor } from "./text-extractor";
 
 const asset = (path: string) => new URL(`/pdfjs/${path}`, location.href).href;
 
@@ -26,6 +28,9 @@ export interface SessionState {
   /** The PDF's own table of contents. Null while loading. */
   outline: OutlineItem[] | null;
   annotator: AnnotatorState;
+  highlights: Highlight[];
+  /** True while reading the text of the first scanned page. */
+  extractingText: boolean;
   title: string;
   page: number;
   /** 0 until the PDF has loaded. */
@@ -50,6 +55,8 @@ export class PdfSession {
 
   private eventBus = new EventBus();
   readonly annotator: Annotator;
+  readonly highlighter: Highlighter;
+  private textExtractor: TextExtractor;
   private linkService = new PDFLinkService({ eventBus: this.eventBus, externalLinkTarget: LinkTarget.BLANK });
   private viewer: PDFViewer;
   private loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
@@ -65,6 +72,8 @@ export class PdfSession {
       docId: null,
       outline: null,
       annotator: initialAnnotatorState,
+      highlights: [],
+      extractingText: false,
       title: "Loading…",
       page: 1,
       pages: 0,
@@ -81,6 +90,14 @@ export class PdfSession {
     } as ConstructorParameters<typeof PDFViewer>[0]);
     this.linkService.setViewer(this.viewer);
     this.annotator = new Annotator(this.viewer, container, this.eventBus, this.abort.signal, (annotator) => this.update({ annotator }));
+    this.highlighter = new Highlighter(
+      this.viewer,
+      this.eventBus,
+      this.abort.signal,
+      (cmd, undo, mustExec) => this.annotator.addUndoStep(cmd, undo, mustExec),
+      (highlights) => this.update({ highlights }),
+    );
+    this.textExtractor = new TextExtractor(this.viewer, this.eventBus, this.abort.signal, (extractingText) => this.update({ extractingText }));
 
     this.eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => this.update({ page: pageNumber }));
     this.eventBus.on("scalechanging", ({ scale, presetValue }: { scale: number; presetValue?: string }) =>
@@ -242,9 +259,11 @@ export class PdfSession {
     const docId = doc.fingerprints[0] || this.fileUrl;
     this.storageKey = docKey(docId);
     this.update({ title, docId, pages: doc.numPages });
+    this.textExtractor.start(docId);
     this.viewer.setDocument(doc);
     this.linkService.setDocument(doc, null);
     this.annotator.load(doc).catch(console.error);
+    this.highlighter.load(docId).catch(console.error);
     doc.getOutline().then(
       (outline) => this.update({ outline: outline ?? [] }),
       () => this.update({ outline: [] }),

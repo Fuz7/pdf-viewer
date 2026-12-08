@@ -14,7 +14,8 @@ import { drawingsKey, loadDrawings, saveDrawings, type SavedDrawing } from "@/li
 // after scrolling back to it. We add our own step once per stroke instead.
 AnnotationEditorLayer.prototype.addUndoableEditor = () => {};
 
-export type Tool = "text" | "pen" | "highlighter" | "eraser";
+// "highlight" marks selected text (see highlighter.ts); "highlighter" draws freehand.
+export type Tool = "text" | "pen" | "highlighter" | "eraser" | "highlight";
 export type StyledTool = Exclude<Tool, "eraser">;
 
 export interface ToolStyle {
@@ -52,6 +53,7 @@ export const initialAnnotatorState: AnnotatorState = {
     text: { size: 12, color: "#000000" },
     pen: { size: 3, color: "#000000" },
     highlighter: { size: 12, color: "#fdd663" },
+    highlight: { size: 0, color: "#fdd663" }, // as tall as the text
   },
   canUndo: false,
   canRedo: false,
@@ -67,6 +69,7 @@ const MODES: Record<Tool, number> = {
   pen: Mode.INK,
   highlighter: Mode.INK,
   eraser: Mode.INK,
+  highlight: Mode.NONE, // text can only be selected while pdf.js isn't editing
 };
 
 /** The parts of pdf.js's editors used here. Its own types leave most of this out. */
@@ -191,7 +194,7 @@ export class Annotator {
 
   private applyStyle(style?: Partial<ToolStyle>) {
     const { tool, styles } = this.state;
-    if (!tool || tool === "eraser") return;
+    if (!tool || tool === "eraser" || tool === "highlight") return;
     const { size, color } = style ?? styles[tool];
     const isText = tool === "text";
     const set = (param: number, value: unknown) => this.manager?.updateParams(param, value);
@@ -232,7 +235,7 @@ export class Annotator {
     });
   };
 
-  private addUndoStep(cmd: () => void, undo: () => void, mustExec: boolean) {
+  addUndoStep(cmd: () => void, undo: () => void, mustExec: boolean) {
     this.manager?.addCommands({ cmd, undo, mustExec } as never);
   }
 

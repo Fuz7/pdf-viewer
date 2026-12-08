@@ -44,7 +44,7 @@ export function App() {
 
   async function forget(key: string) {
     const hasNotes = (await getNoteKeys(key)).length > 0;
-    if (hasNotes && !confirm("This also deletes your bookmarks and drawings for this PDF. Continue?")) return;
+    if (hasNotes && !confirm("This also deletes your bookmarks, highlights and drawings for this PDF. Continue?")) return;
     await forgetDoc(key);
     setDocs(await listDocs());
   }

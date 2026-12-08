@@ -1,12 +1,14 @@
-import { Bookmark, ListTree, Signature, Type } from "lucide-react";
+import { Bookmark, Highlighter, ListTree, Signature, Type } from "lucide-react";
 import { BookmarksTab } from "./BookmarksTab";
 import { ChaptersTab } from "./ChaptersTab";
+import { HighlightsTab } from "./HighlightsTab";
 import { HistoryTab } from "./HistoryTab";
 import type { PdfSession, SessionState } from "./pdf-session";
 
 const TABS = [
   { id: "chapters", label: "Chapters", Icon: ListTree },
   { id: "bookmarks", label: "Bookmarks", Icon: Bookmark },
+  { id: "highlights", label: "Highlights", Icon: Highlighter },
   { id: "texts", label: "Text history", Icon: Type },
   { id: "drawings", label: "Draw history", Icon: Signature },
 ] as const;
@@ -37,6 +39,7 @@ export function Sidebar({ session, state, tab, onTabChange }: Props) {
         {tab === "bookmarks" && state.docId && (
           <BookmarksTab docId={state.docId} page={state.page} onOpen={(page) => session.goToPage(page)} />
         )}
+        {tab === "highlights" && <HighlightsTab highlighter={session.highlighter} highlights={state.highlights} />}
         {tab === "texts" && <HistoryTab kind="text" annotator={session.annotator} items={state.annotator.history} />}
         {tab === "drawings" && <HistoryTab kind="draw" annotator={session.annotator} items={state.annotator.history} />}
       </div>

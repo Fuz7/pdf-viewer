@@ -1,4 +1,4 @@
-import { ExternalLink, Maximize, Menu, Minus, MoveHorizontal, Plus, Redo2, RotateCcw, Signature, Type, Undo2 } from "lucide-react";
+import { ExternalLink, Highlighter, Maximize, Menu, Minus, MoveHorizontal, Plus, Redo2, RotateCcw, Signature, Type, Undo2 } from "lucide-react";
 import { DownloadButton } from "./DownloadButton";
 import { NumberBox } from "./NumberBox";
 import type { PdfSession, SessionState } from "./pdf-session";
@@ -17,8 +17,14 @@ export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar 
   const fitLabel = isFitPage ? "Fit to width" : "Fit to page";
 
   const { annotator } = session;
-  const { tool, canUndo, canRedo } = state.annotator;
-  const isDrawing = tool !== null && tool !== "text";
+  const { tool, styles, canUndo, canRedo } = state.annotator;
+  const isDrawing = tool !== null && tool !== "text" && tool !== "highlight";
+
+  function toggleHighlight() {
+    // Text that's already selected is highlighted right away.
+    if (tool === null) session.highlighter.add(getSelection(), styles.highlight.color);
+    annotator.setTool(tool === "highlight" ? null : "highlight");
+  }
 
   return (
     <header id="toolbar">
@@ -53,6 +59,19 @@ export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar 
         <span className="sep" />
         <button id="textTool" className="round" title="Add text" aria-label="Add text" aria-pressed={tool === "text"} disabled={!pages} onClick={() => annotator.setTool(tool === "text" ? null : "text")}><Type size={18} /></button>
         <button id="drawTool" className="round" title="Draw" aria-label="Draw" aria-pressed={isDrawing} disabled={!pages} onClick={() => annotator.setTool(isDrawing ? null : "pen")}><Signature size={18} /></button>
+        <button
+          id="highlightTool"
+          className="round"
+          title="Highlight text"
+          aria-label="Highlight text"
+          aria-pressed={tool === "highlight"}
+          disabled={!pages}
+          onMouseDown={(e) => e.preventDefault()} // keeps the text selected
+          onClick={toggleHighlight}
+        >
+          <Highlighter size={16} />
+          <span className="underline" style={{ background: styles.highlight.color }} />
+        </button>
         <span className="sep" />
         <button id="undo" className="round" title="Undo" aria-label="Undo" disabled={!canUndo} onClick={annotator.undo}><Undo2 size={18} /></button>
         <button id="redo" className="round" title="Redo" aria-label="Redo" disabled={!canRedo} onClick={annotator.redo}><Redo2 size={18} /></button>

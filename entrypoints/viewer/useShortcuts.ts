@@ -13,6 +13,9 @@ export function useShortcuts(session: PdfSession) {
       "0": () => session.setScale("auto"),
       "[": () => session.rotate(-90),
       "]": () => session.rotate(90),
+      z: session.annotator.undo,
+      Z: session.annotator.redo, // with Shift
+      y: session.annotator.redo,
     };
     const pageKeys: Record<string, () => void> = {
       n: session.nextPage,
@@ -30,6 +33,11 @@ export function useShortcuts(session: PdfSession) {
         const typing = (e.target as Element).closest?.("input, select, textarea, [contenteditable]");
         if (typing || (e.shiftKey && (e.key === "Home" || e.key === "End"))) return;
       }
+      // pdf.js has its own undo keys while adding text or drawing.
+      const { tool } = session.getState().annotator;
+      const isEditing = tool !== null && tool !== "highlight";
+      const typingInBox = (e.target as Element).closest?.("input, textarea, [contenteditable]");
+      if (withCtrl && /^[zy]$/i.test(e.key) && (isEditing || typingInBox)) return;
       const action = (withCtrl ? ctrlKeys : pageKeys)[e.key];
       if (!action) return;
       e.preventDefault();

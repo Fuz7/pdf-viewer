@@ -23,24 +23,29 @@ Open it with the menu button at the top left.
 
 - **Chapters** shows the PDF's own table of contents, if it has one.
 - **Bookmarks** keeps the pages you mark. You can rename them.
+- **Highlights** keeps text you highlight. Select text and click **Highlight** in the popup, or turn on the highlight button in the toolbar to highlight everything you select. Click a highlight on the page to remove it.
 - **Text history** and **Draw history** list what you added to this PDF, newest first. Click an entry to go to it.
 
-The text and draw buttons in the toolbar open a second sidebar on the right with sizes, colors, the colors already used in this PDF, a color picker and an eyedropper. Draw has a pen, highlighter and eraser, and each stroke can be undone on its own. The eraser marks strokes red and erases them when you let go.
+The text, draw and highlight buttons in the toolbar open a second sidebar on the right with sizes (for text and drawing), colors, the colors already used in this PDF, a color picker and an eyedropper. Draw has a pen, highlighter and eraser, and each stroke can be undone on its own. The eraser marks strokes red and erases them when you let go.
 
-Bookmarks and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** lets you choose the original or a copy with your text and drawings in it.
+Bookmarks, highlights and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** lets you choose the original or a copy with your text and drawings in it. Highlights and bookmarks are never part of the download.
+
+## Scanned PDFs
+
+Pages without any text, such as scans, are read automatically when you stay on them for a moment, so you can select and copy from them. This happens on your machine with [Tesseract](https://github.com/naptha/tesseract.js), in English only. The result is saved, so it's instant the next time.
 
 ## Toolbar and popup
 
 - **Chrome viewer** opens the PDF in Chrome's own viewer (for printing, filling forms, etc.). Middle-click or Ctrl+click opens it in a new tab instead.
 - **Download** saves the PDF.
 - **Rotate** turns all pages counterclockwise, and **Fit** switches between fitting the whole page and the page width.
-- The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it, along with its bookmarks and drawings.
+- The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it, along with its bookmarks, highlights and drawings.
 - The **On** switch turns the redirect off without uninstalling.
 - If a PDF's URL doesn't end in `.pdf`, open the popup and click **Open this tab's PDF in PDF Resume**.
 
 ## Shortcuts
 
-`N`/`J` next page · `P`/`K` previous page · `Home`/`End` first/last page · `Ctrl +`/`Ctrl -`/`Ctrl 0` zoom · `Ctrl [`/`Ctrl ]` rotate · Ctrl+scroll to zoom
+`N`/`J` next page · `P`/`K` previous page · `Home`/`End` first/last page · `Ctrl +`/`Ctrl -`/`Ctrl 0` zoom · `Ctrl [`/`Ctrl ]` rotate · `Ctrl Z`/`Ctrl Y` undo/redo · Ctrl+scroll to zoom
 
 Saved positions stay in `chrome.storage.local` on your machine.
 
@@ -57,7 +62,7 @@ Built with [WXT](https://wxt.dev), React, TypeScript and [pdf.js](https://mozill
 | `npm run zip` | Packages the build for the Chrome Web Store |
 
 - `entrypoints/background.ts` redirects PDF links to the viewer.
-- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; the React components are the UI around it.
+- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; `highlighter.ts` handles highlighted text; `text-extractor.ts` reads scanned pages; the React components are the UI around it.
 - `entrypoints/popup/` is the toolbar popup.
 - `lib/` holds shared code, including the saved data format.
 
