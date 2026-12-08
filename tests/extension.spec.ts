@@ -577,3 +577,51 @@ test("selected text can be highlighted, found again and removed", async ({ conte
   await expect(mark).toHaveCount(0);
   await expect(page.locator(".highlights")).toHaveCount(0);
 });
+
+test("a download with all notes restores them, once", async ({ context, extensionUrl: _ }, info) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  await page.locator("#drawTool").click();
+  await page.waitForTimeout(500);
+  await drag(page, [100, 250], [300, 250]);
+  await expect(page.locator(".inkEditor")).toHaveCount(1);
+  await page.locator("#drawTool").click();
+  await page.waitForTimeout(800);
+  await page.locator('.page[data-page-number="1"] .textLayer span').first().dblclick();
+  await page.getByRole("button", { name: "Highlight", exact: true }).click();
+  await page.locator("#menu").click();
+  await page.getByRole("tab", { name: "Bookmarks" }).click();
+  await page.getByRole("button", { name: "Bookmark page 1" }).click();
+
+  await page.locator("#download").click();
+  const download = page.waitForEvent("download");
+  await page.getByRole("menuitem", { name: "With all notes" }).click();
+  const path = info.outputPath("notes.pdf");
+  await (await download).saveAs(path);
+  if (process.env.SHOT) writeFileSync(`${process.env.SHOT}-notes.pdf`, readFileSync(path));
+
+  // Like another computer: nothing saved yet.
+  await page.close();
+  const worker = context.serviceWorkers()[0]!;
+  await worker.evaluate(() => (globalThis as any).chrome.storage.local.clear());
+
+  const copy = await openPdf(context, pathToFileURL(path).href);
+  const mark = copy.locator(".highlightedText > div");
+  await expect(copy.locator(".inkEditor")).toHaveCount(1);
+  await expect(copy.locator(".inkAnnotation")).toHaveCount(0); // not there twice
+  await expect(mark).toHaveCount(1);
+  if (!(await copy.locator("#sidebar").isVisible())) await copy.locator("#menu").click();
+  await copy.getByRole("tab", { name: "Bookmarks" }).click();
+  await expect(copy.locator(".bookmarks .name")).toHaveText(["Page 1"]);
+  await copy.getByRole("tab", { name: "Draw history" }).click();
+  await expect(copy.locator(".history li")).toHaveCount(1);
+
+  // A note deleted here stays deleted.
+  await copy.getByRole("tab", { name: "Highlights" }).click();
+  await copy.locator(".highlights .row").hover();
+  await copy.getByRole("button", { name: /Remove highlight/ }).click();
+  await expect(mark).toHaveCount(0);
+  await copy.waitForTimeout(600);
+  await copy.reload();
+  await expect(copy.locator(".inkEditor")).toHaveCount(1);
+  await expect(mark).toHaveCount(0);
+});

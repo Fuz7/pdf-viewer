@@ -4,9 +4,13 @@ import * as pdfjsLib from "pdfjs-dist"; // must come first: pdf_viewer reads glo
 import { EventBus, LinkTarget, PDFLinkService, PDFViewer } from "pdfjs-dist/web/pdf_viewer.mjs";
 import { browser } from "wxt/browser";
 import type { BypassMessage } from "@/lib/messages";
-import { docKey, getDoc, saveDoc, type Highlight } from "@/lib/storage";
+import {
+  addImported, docKey, drawingsKey, getDoc, loadBookmarks, loadDrawings, loadHighlights, loadImported,
+  saveBookmarks, saveDoc, saveDrawings, saveHighlights, type Highlight,
+} from "@/lib/storage";
 import { getFileName } from "@/lib/viewer-url";
 import { Annotator, initialAnnotatorState, type AnnotatorState } from "./annotator";
+import { addNotes, hasNotes, readNotes, TAIL_LENGTH, type EmbeddedNotes } from "./embedded-notes";
 import { Highlighter } from "./highlighter";
 import { TextExtractor } from "./text-extractor";
 
@@ -17,8 +21,19 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = asset("build/pdf.worker.min.mjs");
 // The same steps as Chrome's PDF viewer.
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 
+const DOCUMENT_OPTIONS = {
+  cMapUrl: asset("cmaps/"),
+  cMapPacked: true,
+  standardFontDataUrl: asset("standard_fonts/"),
+  wasmUrl: asset("wasm/"),
+  iccUrl: asset("iccs/"),
+};
+
 const SAVE_DELAY_MS = 400;
 const RESTORE_SETTLE_MS = 600;
+
+/** "annotated" has text and drawings for any viewer; "notes" also has everything PDF Resume needs to restore the sidebar. */
+export type DownloadVersion = "original" | "annotated" | "notes";
 
 export type OutlineItem = Awaited<ReturnType<pdfjsLib.PDFDocumentProxy["getOutline"]>>[number];
 
@@ -61,6 +76,9 @@ export class PdfSession {
   private viewer: PDFViewer;
   private loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null;
   private doc: pdfjsLib.PDFDocumentProxy | null = null;
+
+  private password: string | undefined;
+  private originalLength = 0;
 
   private storageKey: string | null = null;
   private lastLocation: ViewLocation | null = null;
@@ -178,12 +196,52 @@ export class PdfSession {
     else if (item.dest) void this.linkService.goToDestination(item.dest);
   }
 
-  async download(version: "original" | "annotated") {
+  async hasNotes() {
+    const { docId, highlights } = this.state;
+    return this.annotator.hasDrawings || highlights.length > 0 || (docId !== null && (await loadBookmarks(docId)).length > 0);
+  }
+
+  async download(version: DownloadVersion) {
     if (!this.doc) return;
-    const data = await (version === "annotated" ? this.doc.saveDocument() : this.doc.getData());
+    const data = await (version === "notes" ? this.saveWithNotes()
+      : version === "annotated" ? this.doc.saveDocument() : this.doc.getData());
     const url = URL.createObjectURL(new Blob([data as Uint8Array<ArrayBuffer>], { type: "application/pdf" }));
     Object.assign(document.createElement("a"), { href: url, download: getFileName(this.fileUrl) }).click();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  private async saveWithNotes() {
+    const docId = this.state.docId!;
+    const { drawings, others } = this.annotator.getChanges();
+    const notes: Omit<EmbeddedNotes, "baseLength"> = {
+      id: crypto.randomUUID(),
+      originalLength: this.originalLength,
+      place: this.lastLocation && {
+        page: this.lastLocation.pageNumber,
+        hash: this.lastLocation.pdfOpenParams.slice(1),
+        rotation: this.viewer.pagesRotation,
+      },
+      bookmarks: await loadBookmarks(docId),
+      highlights: this.state.highlights,
+      drawings: this.annotator.saved,
+    };
+    // pdf.js adds changes at the end, so the drawings can be cut off again later.
+    const base = await this.applyChanges(await this.doc!.getData(), others);
+    const full = await this.applyChanges(base, drawings);
+    await addImported(docId, notes.id); // they're from here
+    return addNotes(full, { ...notes, baseLength: base.length });
+  }
+
+  private async applyChanges(pdf: Uint8Array, changes: [key: string, value: object][]) {
+    if (!changes.length) return pdf;
+    const task = pdfjsLib.getDocument({ ...DOCUMENT_OPTIONS, data: pdf.slice(), password: this.password });
+    try {
+      const doc = await task.promise;
+      for (const [key, value] of changes) doc.annotationStorage.setValue(key, value);
+      return await doc.saveDocument();
+    } finally {
+      void task.destroy();
+    }
   }
 
   /** Like a link: "new-tab" opens in the background, next to this tab. */
@@ -219,12 +277,9 @@ export class PdfSession {
     const task = pdfjsLib.getDocument({
       url: this.fileUrl,
       withCredentials: true,
-      cMapUrl: asset("cmaps/"),
-      cMapPacked: true,
-      standardFontDataUrl: asset("standard_fonts/"),
-      wasmUrl: asset("wasm/"),
-      iccUrl: asset("iccs/"),
+      ...DOCUMENT_OPTIONS,
     });
+    const mayHaveNotes = this.mayHaveNotes();
     this.loadingTask = task;
     task.onPassword = (submit: (password: string) => void, reason: number) => {
       const password = prompt(
@@ -233,7 +288,10 @@ export class PdfSession {
           : "This PDF is password-protected. Enter the password:",
       );
       if (password === null) void task.destroy();
-      else submit(password);
+      else {
+        this.password = password;
+        submit(password);
+      }
     };
 
     let doc: pdfjsLib.PDFDocumentProxy;
@@ -244,6 +302,14 @@ export class PdfSession {
       console.error(err);
       this.update({ title: "Couldn't open PDF", error: err instanceof Error ? err.message : String(err) });
       return;
+    }
+
+    let notes: EmbeddedNotes | null = null;
+    try {
+      const withNotes = (await mayHaveNotes) ? await this.openWithNotes(doc) : null;
+      if (withNotes) ({ doc, notes } = withNotes);
+    } catch (err) {
+      console.error("Couldn't read the notes in this PDF", err); // it still opens as a normal PDF
     }
 
     let title = getFileName(this.fileUrl);
@@ -258,16 +324,75 @@ export class PdfSession {
     // The fingerprint identifies the file itself, so changed links still resume.
     const docId = doc.fingerprints[0] || this.fileUrl;
     this.storageKey = docKey(docId);
+    this.originalLength = notes?.originalLength ?? (await doc.getDownloadInfo()).length;
+    if (notes) await this.importNotes(docId, title, doc.numPages, notes).catch(console.error);
+    if (this.abort.signal.aborted) return;
     this.update({ title, docId, pages: doc.numPages });
     this.textExtractor.start(docId);
     this.viewer.setDocument(doc);
     this.linkService.setDocument(doc, null);
-    this.annotator.load(doc).catch(console.error);
+    this.annotator.load(doc, this.originalLength).catch(console.error);
     this.highlighter.load(docId).catch(console.error);
     doc.getOutline().then(
       (outline) => this.update({ outline: outline ?? [] }),
       () => this.update({ outline: [] }),
     );
+  }
+
+  /** Looks at the end of a web PDF, so a large one doesn't have to load completely first. */
+  private async mayHaveNotes() {
+    if (!/^https?:/.test(this.fileUrl)) return true;
+    try {
+      const response = await fetch(this.fileUrl, {
+        headers: { Range: `bytes=-${TAIL_LENGTH}` },
+        credentials: "include",
+        signal: AbortSignal.any([this.abort.signal, AbortSignal.timeout(3000)]),
+      });
+      if (response.status === 206) return hasNotes(new Uint8Array(await response.arrayBuffer()));
+      void response.body?.cancel();
+      return response.ok; // can't load parts, so pdf.js has the whole file already
+    } catch {
+      return false;
+    }
+  }
+
+  /** If there are notes in the PDF, opens it again without the drawings, which are then restored as editable ones. */
+  private async openWithNotes(doc: pdfjsLib.PDFDocumentProxy) {
+    const data = await doc.getData();
+    const notes = readNotes(data);
+    if (!notes || this.abort.signal.aborted) return null;
+    const task = pdfjsLib.getDocument({ ...DOCUMENT_OPTIONS, data: data.slice(0, notes.baseLength), password: this.password });
+    const base = await task.promise;
+    void this.loadingTask?.destroy();
+    this.loadingTask = task;
+    if (this.abort.signal.aborted) void task.destroy();
+    return { doc: base, notes };
+  }
+
+  /** Adds the notes from a downloaded PDF to the ones saved here. */
+  private async importNotes(docId: string, title: string, pages: number, notes: EmbeddedNotes) {
+    // Only once, or notes deleted here would come back every time.
+    if ((await loadImported(docId)).includes(notes.id)) return;
+
+    const bookmarks = await loadBookmarks(docId);
+    const newBookmarks = notes.bookmarks.filter((b) => b.page <= pages && !bookmarks.some((own) => own.page === b.page));
+    await saveBookmarks(docId, [...bookmarks, ...newBookmarks].sort((a, b) => a.page - b.page));
+
+    const highlights = await loadHighlights(docId);
+    const newHighlights = notes.highlights.filter((h) =>
+      h.parts.every((part) => part.page <= pages) && !highlights.some((own) => own.id === h.id));
+    await saveHighlights(docId, [...highlights, ...newHighlights]);
+
+    const key = drawingsKey(docId, notes.originalLength);
+    const drawings = await loadDrawings(key);
+    const newDrawings = notes.drawings.filter((d) =>
+      d.pageIndex < pages && !drawings.some((own) => own.createdAt === d.createdAt && own.pageIndex === d.pageIndex));
+    await saveDrawings(key, [...drawings, ...newDrawings]);
+
+    if (notes.place && !(await getDoc(docKey(docId)))) {
+      await saveDoc(docKey(docId), { ...notes.place, url: this.fileUrl, title, pages, updated: Date.now() });
+    }
+    await addImported(docId, notes.id);
   }
 
   // ---------- Saving and resuming ----------

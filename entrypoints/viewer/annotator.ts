@@ -309,11 +309,12 @@ export class Annotator {
   }
 
   // ---------- Saving and restoring ----------
-  async load(doc: PDFDocumentProxy) {
+  /**
+   * A downloaded copy with drawings in it keeps the same fingerprint, so the
+   * length tells them apart. Otherwise the drawings would show up twice there.
+   */
+  async load(doc: PDFDocumentProxy, length: number) {
     this.doc = doc;
-    // A downloaded copy with drawings in it keeps the same fingerprint, so the
-    // length tells them apart. Otherwise the drawings would show up twice there.
-    const { length } = await doc.getDownloadInfo();
     const key = drawingsKey(doc.fingerprints[0]!, length);
     const saved = await loadDrawings(key);
     if (this.signal.aborted) return;
@@ -374,10 +375,7 @@ export class Annotator {
   save = () => {
     clearTimeout(this.saveTimer);
     if (!this.key || !this.doc) return;
-    const map = this.doc.annotationStorage.serializable.map as Map<string, SavedDrawing> | null;
-    const entries = [...(map ?? [])]
-      // Changes to annotations that came with the PDF have an id; they only go into downloads.
-      .filter(([, d]) => (d.annotationType === Mode.FREETEXT || d.annotationType === Mode.INK) && !d.id)
+    const entries = this.getChanges().drawings
       .map(([key, d]): [string, SavedDrawing] => {
         if (!this.createdAt.has(key)) this.createdAt.set(key, Date.now());
         return [key, { ...d, createdAt: this.createdAt.get(key)! }];
@@ -390,6 +388,23 @@ export class Annotator {
     this.lastSaved = json;
     void saveDrawings(this.key, JSON.parse(json));
   };
+
+  /** Everything that would go into a download. */
+  getChanges() {
+    const all = [...((this.doc?.annotationStorage.serializable.map ?? []) as Iterable<[string, SavedDrawing]>)];
+    const isDrawing = ([, d]: [string, SavedDrawing]) => (d.annotationType === Mode.FREETEXT || d.annotationType === Mode.INK) && !d.id;
+    return {
+      drawings: all.filter(isDrawing),
+      // Filled-in forms, and changes to annotations that came with the PDF. These aren't saved between visits.
+      others: all.filter((entry) => !isDrawing(entry)),
+    };
+  }
+
+  /** The drawings in the form they're stored in. */
+  get saved(): SavedDrawing[] {
+    this.save();
+    return JSON.parse(this.lastSaved);
+  }
 
   get hasDrawings() {
     return (this.doc?.annotationStorage.size ?? 0) > 0;

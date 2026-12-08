@@ -1,15 +1,18 @@
 import { browser } from "wxt/browser";
 
-/** Where the reader left off in one PDF. */
-export interface SavedDoc {
-  url: string;
-  title: string;
+export interface ReadingPlace {
   page: number;
-  pages: number;
   /** Exact position as PDF open parameters, e.g. "page=7&zoom=auto,0,500". */
   hash: string;
   /** Degrees clockwise. Missing in entries saved before rotation existed. */
   rotation?: number;
+}
+
+/** Where the reader left off in one PDF. */
+export interface SavedDoc extends ReadingPlace {
+  url: string;
+  title: string;
+  pages: number;
   updated: number;
 }
 
@@ -62,6 +65,7 @@ export interface TextItem {
 
 const DOC_PREFIX = "doc:";
 const PAGE_TEXT_PREFIX = "text:";
+const IMPORTED_PREFIX = "imported:";
 const BOOKMARKS_PREFIX = "bookmarks:";
 const HIGHLIGHTS_PREFIX = "highlights:";
 const DRAWINGS_PREFIX = "drawings:";
@@ -87,9 +91,10 @@ export async function getNoteKeys(key: string): Promise<string[]> {
 
 /** Removes everything saved about a PDF. */
 export async function forgetDoc(key: string) {
-  const textPrefix = `${PAGE_TEXT_PREFIX}${key.slice(DOC_PREFIX.length)}:`;
+  const id = key.slice(DOC_PREFIX.length);
+  const textPrefix = `${PAGE_TEXT_PREFIX}${id}:`;
   const all = Object.keys(await browser.storage.local.get(null));
-  await browser.storage.local.remove([key, ...(await getNoteKeys(key)), ...all.filter((k) => k.startsWith(textPrefix))]);
+  await browser.storage.local.remove([key, IMPORTED_PREFIX + id, ...(await getNoteKeys(key)), ...all.filter((k) => k.startsWith(textPrefix))]);
 }
 
 /** The text read from a scanned page, or undefined if it hasn't been read yet. */
@@ -124,6 +129,11 @@ export const saveHighlights = (id: string, list: Highlight[]) => setList(HIGHLIG
 export const drawingsKey = (id: string, length: number) => `${DRAWINGS_PREFIX}${id}:${length}`;
 export const loadDrawings = (key: string) => getList<SavedDrawing>(key);
 export const saveDrawings = (key: string, list: SavedDrawing[]) => setList(key, list);
+
+/** Downloads whose notes are already saved here. Their notes may have been changed or deleted since. */
+export const loadImported = (id: string) => getList<string>(IMPORTED_PREFIX + id);
+export const addImported = async (id: string, download: string) =>
+  setList(IMPORTED_PREFIX + id, [...(await loadImported(id)), download]);
 
 /** All saved PDFs, most recently read first. */
 export async function listDocs(): Promise<[key: string, doc: SavedDoc][]> {

@@ -28,7 +28,11 @@ Open it with the menu button at the top left.
 
 The text, draw and highlight buttons in the toolbar open a second sidebar on the right with sizes (for text and drawing), colors, the colors already used in this PDF, a color picker and an eyedropper. Draw has a pen, highlighter and eraser, and each stroke can be undone on its own. The eraser marks strokes red and erases them when you let go.
 
-Bookmarks, highlights and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** lets you choose the original or a copy with your text and drawings in it. Highlights and bookmarks are never part of the download.
+Bookmarks, highlights and drawings are saved on your machine and come back when you reopen the PDF. The original file isn't changed; **Download** lets you choose:
+
+- **With text and drawings**: a copy that shows them in any PDF viewer.
+- **With all notes, for PDF Resume**: the same, plus your bookmarks, highlights and reading position hidden in the file. Opening it in PDF Resume on any computer fills in the sidebar and makes the text and drawings editable again. Anyone who gets the file can read these notes, even if the PDF has a password.
+- **Original**: the PDF without any of it.
 
 ## Scanned PDFs
 
@@ -62,7 +66,7 @@ Built with [WXT](https://wxt.dev), React, TypeScript and [pdf.js](https://mozill
 | `npm run zip` | Packages the build for the Chrome Web Store |
 
 - `entrypoints/background.ts` redirects PDF links to the viewer.
-- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; `highlighter.ts` handles highlighted text; `text-extractor.ts` reads scanned pages; the React components are the UI around it.
+- `entrypoints/viewer/` is the viewer. `pdf-session.ts` handles pdf.js, saving and resuming; `annotator.ts` handles text and drawings; `highlighter.ts` handles highlighted text; `embedded-notes.ts` keeps notes inside downloads; `text-extractor.ts` reads scanned pages; the React components are the UI around it.
 - `entrypoints/popup/` is the toolbar popup.
 - `lib/` holds shared code, including the saved data format.
 

@@ -1,8 +1,8 @@
 import { Download } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import type { PdfSession } from "./pdf-session";
+import type { DownloadVersion, PdfSession } from "./pdf-session";
 
-/** Downloads right away, or asks which version if there's text or drawings. */
+/** Downloads right away, or asks which version if there are notes. */
 export function DownloadButton({ session }: { session: PdfSession }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -18,13 +18,14 @@ export function DownloadButton({ session }: { session: PdfSession }) {
     return () => abort.abort();
   }, [open]);
 
-  function click() {
+  async function click() {
     session.annotator.finish(); // count text that's still being typed
-    if (session.annotator.hasDrawings) setOpen(!open);
+    if (open) setOpen(false);
+    else if (await session.hasNotes()) setOpen(true);
     else void session.download("original");
   }
 
-  function choose(version: "original" | "annotated") {
+  function choose(version: DownloadVersion) {
     setOpen(false);
     void session.download(version);
   }
@@ -34,7 +35,8 @@ export function DownloadButton({ session }: { session: PdfSession }) {
       <button id="download" className="round" title="Download" aria-label="Download" aria-expanded={open} onClick={click}><Download size={18} /></button>
       {open && (
         <div className="menu" role="menu" aria-label="Download">
-          <button role="menuitem" autoFocus onClick={() => choose("annotated")}>With text and drawings</button>
+          {session.annotator.hasDrawings && <button role="menuitem" onClick={() => choose("annotated")}>With text and drawings</button>}
+          <button role="menuitem" title="Also keeps your bookmarks and highlights in the file. PDF Resume restores them on any computer." onClick={() => choose("notes")}>With all notes, for PDF Resume</button>
           <button role="menuitem" onClick={() => choose("original")}>Original</button>
         </div>
       )}

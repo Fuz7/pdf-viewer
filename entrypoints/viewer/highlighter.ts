@@ -24,7 +24,7 @@ export class Highlighter {
     const highlights = await loadHighlights(docId);
     if (this.signal.aborted) return;
     this.docId = docId;
-    this.set(highlights);
+    this.set(highlights.sort(byPosition));
   }
 
   /** Highlights the selected text. Highlights it fully covers are replaced, e.g. to change their color. */

@@ -57,8 +57,6 @@ export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar 
         </button>
         <button id="rotate" className="round" title="Rotate counterclockwise (Ctrl [)" aria-label="Rotate counterclockwise" onClick={() => session.rotate(-90)}><RotateCcw size={18} /></button>
         <span className="sep" />
-        <button id="textTool" className="round" title="Add text" aria-label="Add text" aria-pressed={tool === "text"} disabled={!pages} onClick={() => annotator.setTool(tool === "text" ? null : "text")}><Type size={18} /></button>
-        <button id="drawTool" className="round" title="Draw" aria-label="Draw" aria-pressed={isDrawing} disabled={!pages} onClick={() => annotator.setTool(isDrawing ? null : "pen")}><Signature size={18} /></button>
         <button
           id="highlightTool"
           className="round"
@@ -72,6 +70,8 @@ export function Toolbar({ session, state, fileUrl, sidebarOpen, onToggleSidebar 
           <Highlighter size={16} />
           <span className="underline" style={{ background: styles.highlight.color }} />
         </button>
+        <button id="textTool" className="round" title="Add text" aria-label="Add text" aria-pressed={tool === "text"} disabled={!pages} onClick={() => annotator.setTool(tool === "text" ? null : "text")}><Type size={18} /></button>
+        <button id="drawTool" className="round" title="Draw" aria-label="Draw" aria-pressed={isDrawing} disabled={!pages} onClick={() => annotator.setTool(isDrawing ? null : "pen")}><Signature size={18} /></button>
         <span className="sep" />
         <button id="undo" className="round" title="Undo" aria-label="Undo" disabled={!canUndo} onClick={annotator.undo}><Undo2 size={18} /></button>
         <button id="redo" className="round" title="Redo" aria-label="Redo" disabled={!canRedo} onClick={annotator.redo}><Redo2 size={18} /></button>
