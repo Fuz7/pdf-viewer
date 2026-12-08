@@ -6,11 +6,13 @@ export function useShortcuts(session: PdfSession) {
   useEffect(() => {
     const abort = new AbortController();
 
-    const zoomKeys: Record<string, () => void> = {
+    const ctrlKeys: Record<string, () => void> = {
       "=": session.zoomIn,
       "+": session.zoomIn,
       "-": session.zoomOut,
       "0": () => session.setScale("auto"),
+      "[": () => session.rotate(-90),
+      "]": () => session.rotate(90),
     };
     const pageKeys: Record<string, () => void> = {
       n: session.nextPage,
@@ -28,7 +30,7 @@ export function useShortcuts(session: PdfSession) {
         const typing = (e.target as Element).closest?.("input, select, textarea, [contenteditable]");
         if (typing || (e.shiftKey && (e.key === "Home" || e.key === "End"))) return;
       }
-      const action = (withCtrl ? zoomKeys : pageKeys)[e.key];
+      const action = (withCtrl ? ctrlKeys : pageKeys)[e.key];
       if (!action) return;
       e.preventDefault();
       action();

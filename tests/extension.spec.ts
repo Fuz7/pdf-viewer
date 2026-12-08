@@ -121,18 +121,53 @@ test("toolbar, shortcuts and download", async ({ context, extensionUrl: _ }) => 
   await expect(number).toHaveValue("1");
   await page.keyboard.press("End");
   await expect(number).toHaveValue("10");
-  await expect(page.locator("#next")).toBeDisabled();
-
-  await page.locator("#scaleSelect").selectOption("1.5");
-  await expect(page.locator("#scaleSelect")).toHaveValue("1.5");
-  await page.locator("#zoomIn").click();
-  await expect(page.locator("#scaleSelect")).toHaveValue("custom");
-  await page.keyboard.press("Control+0");
-  await expect(page.locator("#scaleSelect")).toHaveValue("auto");
 
   const download = page.waitForEvent("download");
   await page.locator("#download").click();
   expect((await download).suggestedFilename()).toBe("book.pdf");
+});
+
+test("zooms in Chrome's steps and refits when the window resizes", async ({ context, extensionUrl: _ }) => {
+  const page = await openPdf(context, `${origin}/book.pdf`);
+  const zoom = page.locator("#zoomLevel");
+  const pageWidth = () => page.locator(".page").first().evaluate((el) => el.clientWidth);
+
+  await page.getByRole("button", { name: "Fit to page" }).click();
+  await page.getByRole("button", { name: "Fit to width" }).click();
+  const wide = await pageWidth();
+  await page.setViewportSize({ width: 700, height: 700 });
+  await expect.poll(pageWidth).toBeLessThan(700);
+  expect(wide).toBeGreaterThan(700);
+
+  for (let i = 0; i < 20; i++) await page.locator("#zoomOut").click();
+  await expect(zoom).toHaveText("25%");
+  for (const step of ["33%", "50%", "67%", "75%", "80%", "90%", "100%", "110%", "125%"]) {
+    await page.locator("#zoomIn").click();
+    await expect(zoom).toHaveText(step);
+  }
+  await page.setViewportSize({ width: 1200, height: 700 });
+  await page.waitForTimeout(300);
+  await expect(zoom).toHaveText("125%"); // a chosen zoom isn't changed by resizing
+});
+
+test("rotates pages and remembers it", async ({ context, extensionUrl: _ }) => {
+  const isLandscape = (page: Page, number: number) => page.locator(`.page[data-page-number="${number}"]`)
+    .evaluate((el) => el.clientWidth > el.clientHeight);
+
+  const first = await openPdf(context, `${origin}/book.pdf`);
+  await readTo(first, 6);
+  expect(await isLandscape(first, 6)).toBe(false);
+  await first.locator("#rotate").click();
+  await expect.poll(() => isLandscape(first, 6)).toBe(true);
+  await expect(first.locator("#pageNumber")).toHaveValue("6");
+  await first.waitForTimeout(600);
+  await first.close();
+
+  const second = await openPdf(context, `${origin}/book.pdf`);
+  await expect.poll(() => isLandscape(second, 6)).toBe(true);
+  await expect(second.locator("#pageNumber")).toHaveValue("6");
+  await second.keyboard.press("Control+]");
+  await expect.poll(() => isLandscape(second, 6)).toBe(false);
 });
 
 test("clicking Chrome viewer replaces the current tab", async ({ context, extensionUrl: _ }) => {

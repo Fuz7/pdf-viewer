@@ -1,18 +1,6 @@
-import { ChevronLeft, ChevronRight, Download, ExternalLink, Minus, Plus } from "lucide-react";
+import { Download, ExternalLink, Maximize, Minus, MoveHorizontal, Plus, RotateCcw } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { PdfSession, SessionState } from "./pdf-session";
-
-const ZOOM_OPTIONS = [
-  ["auto", "Auto"],
-  ["page-width", "Page width"],
-  ["page-fit", "Whole page"],
-  ["0.5", "50%"],
-  ["0.75", "75%"],
-  ["1", "100%"],
-  ["1.25", "125%"],
-  ["1.5", "150%"],
-  ["2", "200%"],
-] as const;
 
 interface Props {
   session: PdfSession;
@@ -22,27 +10,28 @@ interface Props {
 
 export function Toolbar({ session, state, fileUrl }: Props) {
   const { page, pages, scale, scaleValue, title } = state;
-  const isPreset = ZOOM_OPTIONS.some(([value]) => value === scaleValue);
+  const isFitPage = scaleValue === "page-fit";
+  const fitLabel = isFitPage ? "Fit to width" : "Fit to page";
 
   return (
     <header id="toolbar">
-      <div className="group">
-        <button id="prev" title="Previous page (P)" aria-label="Previous page" disabled={page <= 1} onClick={session.previousPage}><ChevronLeft size={18} /></button>
-        <PageInput session={session} page={page} pages={pages} />
-        <span id="pageCount">/ {pages || "–"}</span>
-        <button id="next" title="Next page (N)" aria-label="Next page" disabled={page >= pages} onClick={session.nextPage}><ChevronRight size={18} /></button>
-      </div>
-
       <div id="title" className="title" title={fileUrl}>{title}</div>
 
       <div className="group">
+        <PageInput session={session} page={page} pages={pages} />
+        <span id="pageCount">/ {pages || "–"}</span>
+        <span className="sep" />
         <button id="zoomOut" title="Zoom out (Ctrl -)" aria-label="Zoom out" onClick={session.zoomOut}><Minus size={18} /></button>
-        <select id="scaleSelect" aria-label="Zoom" value={isPreset ? scaleValue : "custom"} onChange={(e) => session.setScale(e.target.value)}>
-          {ZOOM_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          {!isPreset && <option value="custom" hidden>{Math.round(scale * 100)}%</option>}
-        </select>
+        <span id="zoomLevel">{Math.round(scale * 100)}%</span>
         <button id="zoomIn" title="Zoom in (Ctrl +)" aria-label="Zoom in" onClick={session.zoomIn}><Plus size={18} /></button>
         <span className="sep" />
+        <button id="fit" title={fitLabel} aria-label={fitLabel} onClick={() => session.setScale(isFitPage ? "page-width" : "page-fit")}>
+          {isFitPage ? <MoveHorizontal size={18} /> : <Maximize size={18} />}
+        </button>
+        <button id="rotate" title="Rotate counterclockwise (Ctrl [)" aria-label="Rotate counterclockwise" onClick={() => session.rotate(-90)}><RotateCcw size={18} /></button>
+      </div>
+
+      <div className="group end">
         <button id="download" title="Download" aria-label="Download" onClick={() => session.download()}><Download size={18} /></button>
         <button
           id="native"

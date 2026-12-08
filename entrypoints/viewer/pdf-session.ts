@@ -11,6 +11,9 @@ const asset = (path: string) => new URL(`/pdfjs/${path}`, location.href).href;
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = asset("build/pdf.worker.min.mjs");
 
+// The same steps as Chrome's PDF viewer.
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+
 const SAVE_DELAY_MS = 400;
 const RESTORE_SETTLE_MS = 600;
 
@@ -69,6 +72,10 @@ export class PdfSession {
     this.eventBus.on("pagechanging", ({ pageNumber }: { pageNumber: number }) => this.update({ page: pageNumber }));
     this.eventBus.on("scalechanging", ({ scale, presetValue }: { scale: number; presetValue?: string }) =>
       this.update({ scale, scaleValue: String(presetValue ?? scale) }));
+    // Rotating changes page heights, so scroll back to the page being read.
+    this.eventBus.on("rotationchanging", ({ pageNumber }: { pageNumber: number }) => {
+      this.viewer.currentPageNumber = pageNumber;
+    });
     this.eventBus.on("updateviewarea", ({ location }: { location: ViewLocation }) => {
       this.lastLocation = location;
       this.scheduleSave();
@@ -77,6 +84,7 @@ export class PdfSession {
 
     const { signal } = this.abort;
     window.addEventListener("pagehide", this.save, { signal });
+    window.addEventListener("resize", this.refit, { signal });
     document.addEventListener("visibilitychange", () => { if (document.hidden) this.save(); }, { signal });
 
     void this.open();
@@ -99,11 +107,28 @@ export class PdfSession {
   // ---------- Controls ----------
   nextPage = () => void this.viewer.nextPage();
   previousPage = () => void this.viewer.previousPage();
-  zoomIn = () => this.viewer.increaseScale();
-  zoomOut = () => this.viewer.decreaseScale();
+  zoomIn = () => this.zoomTo(ZOOM_STEPS.find((step) => step > this.viewer.currentScale + 0.005));
+  zoomOut = () => this.zoomTo(ZOOM_STEPS.findLast((step) => step < this.viewer.currentScale - 0.005));
+
+  private zoomTo(step: number | undefined) {
+    if (step !== undefined) this.setScale(String(step));
+  }
 
   setScale(value: string) {
     if (this.doc) this.viewer.currentScaleValue = value;
+  }
+
+  /** Fits the page again after the window changes size. A fixed zoom stays as it is. */
+  private refit = () => {
+    const value = this.viewer.currentScaleValue;
+    if (value === "auto" || value === "page-fit" || value === "page-width") this.setScale(value);
+  };
+
+  /** Turns every page by a multiple of 90 degrees; positive is clockwise. */
+  rotate(degrees: number) {
+    if (!this.doc) return;
+    this.viewer.pagesRotation = (this.viewer.pagesRotation + degrees + 360) % 360;
+    this.scheduleSave();
   }
 
   /** Goes to a page, clamped to the document, and returns the page used. */
@@ -207,6 +232,7 @@ export class PdfSession {
       page: this.lastLocation.pageNumber,
       pages: this.doc.numPages,
       hash: this.lastLocation.pdfOpenParams.slice(1),
+      rotation: this.viewer.pagesRotation,
       updated: Date.now(),
     });
   };
@@ -221,6 +247,7 @@ export class PdfSession {
     if (this.abort.signal.aborted || !this.doc) return;
 
     this.viewer.currentScaleValue = "auto";
+    if (saved?.rotation) this.viewer.pagesRotation = saved.rotation;
     const linkHash = location.hash.slice(1);
     if (/(^|&)(page|nameddest)=/.test(linkHash)) {
       this.linkService.setHash(linkHash); // a page in the link wins over the saved one

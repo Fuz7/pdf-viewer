@@ -12,7 +12,7 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 ## How it works
 
 - Any link ending in `.pdf` opens in PDF Resume instead of Chrome's built-in viewer.
-- While you read, it saves your position (page, zoom, and scroll spot) about every half second.
+- While you read, it saves your position (page, zoom, scroll spot, and rotation) about every half second.
 - When you open the same PDF again, it goes back to where you left off. A small message lets you start from page 1 instead.
 - PDFs are matched by their file fingerprint, not their URL. Links with expiring tokens and renamed downloads still resume.
 - A `#page=N` in the link takes priority over the saved page.
@@ -21,13 +21,14 @@ A Chrome extension that opens PDFs in its own viewer (built on pdf.js), saves th
 
 - **Chrome viewer** opens the PDF in Chrome's own viewer (for printing, filling forms, etc.). Middle-click or Ctrl+click opens it in a new tab instead.
 - **Download** saves the PDF.
+- **Rotate** turns all pages counterclockwise, and **Fit** switches between fitting the whole page and the page width.
 - The extension popup lists recent PDFs with their saved page. Click one to reopen it, or click × to forget it.
 - The **On** switch turns the redirect off without uninstalling.
 - If a PDF's URL doesn't end in `.pdf`, open the popup and click **Open this tab's PDF in PDF Resume**.
 
 ## Shortcuts
 
-`N`/`J` next page · `P`/`K` previous page · `Home`/`End` first/last page · `Ctrl +`/`Ctrl -`/`Ctrl 0` zoom · Ctrl+scroll to zoom
+`N`/`J` next page · `P`/`K` previous page · `Home`/`End` first/last page · `Ctrl +`/`Ctrl -`/`Ctrl 0` zoom · `Ctrl [`/`Ctrl ]` rotate · Ctrl+scroll to zoom
 
 Saved positions stay in `chrome.storage.local` on your machine.
 

@@ -8,6 +8,8 @@ export interface SavedDoc {
   pages: number;
   /** Exact position as PDF open parameters, e.g. "page=7&zoom=auto,0,500". */
   hash: string;
+  /** Degrees clockwise. Missing in entries saved before rotation existed. */
+  rotation?: number;
   updated: number;
 }
 
